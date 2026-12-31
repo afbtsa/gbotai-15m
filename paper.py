@@ -2,7 +2,7 @@
 from decimal import Decimal as D
 import sqlite3,threading,json,time
 from portfolio import ledger,account,reserve,release
-from replay import TARGET,fee
+from replay import TARGET,fee,entry_block
 from sizer import plan,number
 from capture import resolve,result,ASSETS,stop
 
@@ -37,6 +37,7 @@ class Paper:
 
     def submit(self,s,now,cfg):
         with self.guard,self.db:
+            self.db.execute("BEGIN IMMEDIATE")
             if self.get(s['asset'],s['start']): return False
             w=self.wallet()
             c=dict(asset=s['asset'],start=s['start'],side=s['side'],confidence=s['confidence'],
@@ -52,6 +53,7 @@ class Paper:
     def quote(self,row,sent,cfg,now=None):
         akey,a,t,b,n,ask,m=row
         with self.guard,self.db:
+            self.db.execute("BEGIN IMMEDIATE")
             now=round(time.time() if now is None else now,3)
             if not akey<=sent<=t<=now<akey+900 or number(now)-number(sent)>number(cfg['max_quote_age_seconds']):
                 return
@@ -62,9 +64,9 @@ class Paper:
             if c['side']=='DOWN': b,n,ask,m=1-ask,m,1-b,n
             w=self.wallet()
             if c['status']=='open':
-                if t<=c['entered']: return
+                if t<=max(c['entered'],c.get('hit',-1)): return
                 hit=b>=TARGET and n>=c['qty']
-                if hit and (c['samples']==1 or 0<t-c.get('hit',-100)<8):
+                if hit and (c['samples']==1 or 0<t-c.get('hit',-100)<=8):
                     self._exit(w,c,now,TARGET,'target')
                 elif hit or 'hit' in c:
                     if hit: c['hit']=t
@@ -79,12 +81,18 @@ class Paper:
                 book=dict(common,open=True,ask=ask,ask_size=m,timestamp=sent)
                 if cfg['mode']=='recommended':
                     order=dict(status='SKIP',reason='no explicit units')
+                elif self.db.execute("SELECT 1 FROM calls WHERE status='open' AND start+900<=?",(now,)).fetchone():
+                    order=dict(status='SKIP',reason='pending settlement')
+                elif sum((D(json.loads(r[0])['cost']) for r in self.db.execute(
+                        "SELECT body FROM calls WHERE status='open'")),D(0))!=D(w['risk']):
+                    order=dict(status='SKIP',reason='wallet risk mismatch')
                 else: order=plan(cfg,acc,signal,book,now)
                 if order['status']=='PAPER':
                     qty=order['contracts']
                     cost=D(order['total_reserved'])
-                    if ask>=TARGET or qty*TARGET-fee(qty,TARGET,cfg)<=cost:
-                        order=dict(status='SKIP',reason='no net upside at target')
+                    reason=entry_block(cfg,b,ask,qty,cost)
+                    if reason:
+                        order=dict(status='SKIP',reason=reason)
                     else:
                         reserve(w,cost)
                         c.update(status='open',entry=str(ask),qty=qty,cost=str(cost),entered=now,
@@ -94,6 +102,7 @@ class Paper:
 
     def expired(self,now,max_age):
         with self.guard,self.db:
+            self.db.execute("BEGIN IMMEDIATE")
             for body, in self.db.execute("SELECT body FROM calls WHERE status='waiting'").fetchall():
                 c=json.loads(body)
                 if now-c['start']-c['lock']>max_age or now>=c['start']+900:
@@ -104,6 +113,7 @@ class Paper:
     def settle(self,a,s,winner,now):
         if winner not in ('UP','DOWN') or now<s+900:return
         with self.guard,self.db:
+            self.db.execute("BEGIN IMMEDIATE")
             c=self.get(a,s)
             if c and c['status']=='open':
                 w=self.wallet()

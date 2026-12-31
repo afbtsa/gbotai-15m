@@ -12,6 +12,14 @@ STOPS=(0,5,10,15,20,25,30)
 def fee(q,p,cfg):
     return (q*p*(1-p)*number(cfg['fee_coefficient'])).quantize(D('.01'),rounding=ROUND_UP)
 
+def entry_block(cfg,bid,ask,q,cost):
+    if not 0<=bid<ask<1 or (ask-bid)*100>number(cfg.get('max_spread_cents',100)):
+        return 'invalid book or spread too wide'
+    upside=q*TARGET-fee(q,TARGET,cfg)-cost
+    if ask>=TARGET or upside<=0: return 'no net upside at target'
+    if upside*100<q*number(cfg.get('min_target_profit_cents',0)):
+        return 'target profit below minimum'
+
 def simulate(cfg,call,quotes,stops=STOPS):
     start=int(call['start'])
     market=event_name(call['asset'],start)
@@ -26,6 +34,7 @@ def simulate(cfg,call,quotes,stops=STOPS):
         if locked>issued+1: raise ValueError('future lock')
     cap=number(call['max_price'])
     if not 0<cap<1: raise ValueError('invalid price cap')
+    cap=min(cap,number(cfg.get('paper_max_entry','.92')))
     ticks=[]
     for row in quotes:
         t=number(row['received'])
@@ -48,7 +57,8 @@ def simulate(cfg,call,quotes,stops=STOPS):
     if order['status']!='PAPER': raise ValueError(order['reason'])
     q=order['contracts']
     cost=D(order['total_reserved'])
-    if q*TARGET-fee(q,TARGET,cfg)<=cost: raise ValueError('no net upside at target')
+    reason=entry_block(cfg,b,a,q,cost)
+    if reason: raise ValueError(reason)
     rows=[]
     for cents in stops:
         floor=a-D(cents)/100
@@ -112,6 +122,16 @@ def run():
             prepared.append((first,call,by_key[a,s]))
         except Exception as e:
             skipped.append(dict(asset=a,start=s,stop_cents='all',reason=str(e)))
+    if '--research' in sys.argv:
+        from research import compare
+        report=compare(cfg,prepared,STOPS,simulate)
+        save('comparison.csv',report)
+        save('unpaired.csv',skipped)
+        print('Unpaired or duplicate calls:',len(skipped),'| see unpaired.csv')
+        for row in report:
+            if row['phase']!='train': print(*[f'{k}={v}' for k,v in row.items()])
+        print('See comparison.csv. Settings unchanged.' if report else 'Insufficient rounds for a split.')
+        return
     results,blocked=chronological(cfg,prepared,STOPS,simulate)
     save('trades.csv',results)
     save('skipped.csv',skipped+blocked)

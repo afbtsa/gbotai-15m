@@ -13,6 +13,8 @@
   "paused": false,
   "paper_cash_usd": "100",
   "paper_max_entry": "0.92",
+  "max_spread_cents": "100",
+  "min_target_profit_cents": "0",
   "thresholds": {
     "BTC": 75,
     "ETH": 75,

@@ -33,3 +33,13 @@ Your settings.json, calls, order books and replay results stay local. Save local
 The site includes both locked and best-guess calls in its history. The watcher accepts only fresh locks with matching thresholds. A rounded notification timestamp cannot replace the visible call clock. Replays model a shared balance with sampled books, estimated fees and settlement at round end. Live paper positions stay reserved until a confirmed result arrives. They do not validate live fills or future returns.
 
 Run `python -m unittest -q` for the offline tests, including an isolated local Git update. Run `node test_capture.js` to test the chart parser and watcher with sample text.
+
+## 2.3.0 · Entry and stop comparison
+
+In Start.bat choose **9** after recording calls and books. This reads local CSVs and requests missing public settlements. No account login is involved. Keep the recorder stopped during replay for a consistent snapshot.
+
+- The first 70% of distinct paired rounds (rounded down) train the comparison. All coins in a round stay together. Entry ceilings of 70, 80, 85, 90 and 92 cents are limited by both the current and recorded caps. Stops are off or 5 through 30 cents below entry in 5-cent steps.
+- The highest training net among variants with trades wins, breaking ties by smaller realized drawdown, more trades, smaller stop distance then higher cap. The comparison does not change settings. Even a losing variant can win this ranking.
+- The later rounds compare that choice against the current cap with stops off. Delayed scenarios require entry quotes at least three seconds after receipt instead of one and two qualifying target bids. Every scenario starts with fresh paper cash. The target is always 93 cents.
+- Review comparison.csv for net after modeled fees, realized peak-to-trough drawdown, counts and exclusions. unpaired.csv lists calls excluded before splitting. Without usable training trades only the baseline runs. Tiny samples, missing books and repeatedly checking the same holdout can mislead. Settlement is modeled at round end. The paper dashboard blocks new entries while a prior settlement is pending, so its fills can differ.
+- Optional settings.json fields max_spread_cents (default 100) and min_target_profit_cents (default 0) apply to paper entries and replay. The latter measures per-contract profit if the target fills after both fee reserves. Zero or negative upside always blocks entry. This is not a forecast.

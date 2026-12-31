@@ -111,3 +111,8 @@ https://docs.polymarket.us/fees
 https://docs.polymarket.us/api-reference/events/get-event-by-slug
 https://docs.polymarket.us/api-reference/markets/get-market-book
 https://docs.polymarket.us/api-reference/markets/get-market-bbo
+
+Option 9 compares entry caps and stops on a chronological split. Check
+comparison.csv and unpaired.csv. See README.md for assumptions. No settings
+are changed. Pause recording before replay. Paper entries now wait for
+outstanding settlements and skip when the wallet and reserved costs differ.
