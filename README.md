@@ -2,6 +2,12 @@
 
 Pair a visible GBOTai call card with a local Windows recorder, collect six Polymarket US order books and compare stop distances with a fixed 93¢ target. This is a simulation. It has no order routing, wallet or live balance access.
 
+## Windows reconnect
+
+Run **Connect.bat** with Chrome as your default browser. Keep the signed-in chart tabs open. After updating, reload the unpacked extension once at chrome://extensions. While Connect is waiting, click **Pair & watch all charts** with the code blank and allow site access once. Future runs reuse the recorder or start it, open the dashboard and show fresh chart counts. This does not clear a paper pause.
+
+Connect temporarily hard-links the local pairing file into the unpacked extension for up to two minutes of polling. Keep the installation private and outside synced folders. Normal exit removes the link. If force-closed, rerun Connect to clean it up. Never share the installed Browser folder.
+
 ## First launch
 
 1. Install [Git for Windows](https://git-scm.com/download/win) and [Python 3.10+](https://www.python.org/downloads/windows/). The public repository can be cloned without signing in.

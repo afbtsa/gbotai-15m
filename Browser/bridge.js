@@ -14,9 +14,27 @@ async function resume(){
  const tabs=await chrome.tabs.query({url:origin.origins})
  await Promise.allSettled(tabs.map(inject))
 }
-chrome.runtime.onInstalled.addListener(resume)
+async function reconnect(){
+ await trusted
+ if(!await chrome.permissions.contains(origin))return
+ try{
+  const file=await fetch(chrome.runtime.getURL('connect.local.key'),{cache:'no-store'})
+  if(file.ok){
+   const pair=(await file.text()).trim()
+   if(/^[0-9a-f]{32}$/.test(pair)){
+    const r=await fetch('http://127.0.0.1:18493/pair',{method:'POST',redirect:'error',credentials:'omit',
+     headers:{'Content-Type':'application/json','X-Pair':pair},body:'{}',signal:AbortSignal.timeout(3000)})
+    if(r.ok&&(await r.json()).status==='Paired'&&await chrome.permissions.contains(origin))
+     await chrome.storage.local.set({pair})
+   }
+  }
+ }catch{}
+ await resume()
+}
+chrome.runtime.onInstalled.addListener(reconnect)
 chrome.runtime.onStartup.addListener(resume)
 chrome.tabs.onUpdated.addListener(async(id,info,tab)=>{
+ if(info.status==='complete'&&!tab.incognito&&tab.url==='http://127.0.0.1:18493/#connect')return reconnect()
  if(!(info.status==='complete'||info.url)||!chart.test(tab.url||'')||!await paired())return
  try{await inject(tab)}catch{console.warn('Check GBOTai site permission.')}
 })

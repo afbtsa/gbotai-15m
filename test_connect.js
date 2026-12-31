@@ -19,7 +19,7 @@ const chrome={
  tabs:{query:async()=>tabs,onUpdated:event()},
  scripting:{executeScript:async req=>urls.push(req.target.tabId)}
 }
-const fetch=async(path,args)=>({ok:args.headers['X-Pair']===code,json:async()=>({status:'Paired'})})
+const fetch=async(path,args)=>path===chrome.runtime.getURL("connect.local.key")?{ok:true,text:async()=>code}:({ok:args.headers['X-Pair']===code,json:async()=>({status:'Paired'})})
 const document={getElementById:id=>nodes[id]??={value:''},createElement:()=>({click(){}})}
 function run(name){
  vm.runInNewContext(fs.readFileSync('Browser/'+name+'.js','utf8'),{chrome,document,fetch,AbortSignal,console,confirm:()=>true,
@@ -52,6 +52,17 @@ async function test(){
  urls=[]
  await chrome.runtime.onStartup.fire()
  assert.deepEqual(urls,[])
+ const trigger=()=>chrome.tabs.onUpdated.fire(11,{status:'complete'},{url:'http://127.0.0.1:18493/#connect'})
+ await trigger()
+ assert.equal(data.pair,undefined)
+ access=true
+ await nodes.select.onclick()
+ assert.equal(data.pair,code)
+ urls=[]
+ data.pair='b'.repeat(32)
+ await trigger()
+ assert.equal(data.pair,code)
+ assert.deepEqual(urls,[0,1,2,3,4,5])
  console.log('Permission, pairing, six-chart restore, export and disconnect passed')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

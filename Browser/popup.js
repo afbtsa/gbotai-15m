@@ -9,7 +9,14 @@ async function observations(){
 async function connect(){
  if(!await chrome.permissions.request(origin))throw Error('Allow GBOTai site access to reconnect.')
  await trusted
- const pair=el('pair').value.trim()||(await local.get('pair')).pair
+ let pair=el('pair').value.trim()
+ if(!pair){
+  try{
+   const file=await fetch(chrome.runtime.getURL('connect.local.key'),{cache:'no-store'})
+   if(file.ok)pair=(await file.text()).trim()
+  }catch{}
+ }
+ pair=pair||(await local.get('pair')).pair
  if(!pair||!/^([0-9a-f]{32})$/.test(pair))throw Error('Paste the new recorder code.')
  const res=await fetch('http://127.0.0.1:18493/pair',{method:'POST',redirect:'error',credentials:'omit',headers:{'Content-Type':'application/json','X-Pair':pair},body:'{}',signal:AbortSignal.timeout(3000)})
  if(!res.ok||(await res.json()).status!=='Paired')throw Error('Check the pairing code.')
