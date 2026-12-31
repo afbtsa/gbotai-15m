@@ -5,7 +5,7 @@ from portfolio import ledger,account,reserve,release
 from replay import entry_block
 from execution import position,target,fill
 from capture import market_slug
-from sizer import plan,number
+from sizer import plan,number,paper_cap
 from capture import resolve,result,ASSETS,stop
 
 class Paper:
@@ -59,7 +59,7 @@ class Paper:
             if self.get(s['asset'],s['start']): return False
             w=self.wallet()
             c=dict(asset=s['asset'],start=s['start'],side=s['side'],confidence=s['confidence'],
-                   received=round(now,3),lock=s['lock'],status='waiting',cap=cfg['paper_max_entry'])
+                   received=round(now,3),lock=s['lock'],status='waiting',cap=str(paper_cap(cfg)))
             c['market']=market_slug(c['asset'],c['start'])
             if self.halted(): c.update(status='skipped',reason='emergency pause')
             self._save(w,c)
@@ -78,7 +78,9 @@ class Paper:
             if not c or c['status'] not in ('waiting','open'): return
             if c['side']=='DOWN': b,n,ask,m=1-ask,m,1-b,n
             w=self.wallet()
+            hold=cfg.get('paper_settlement_only') is True
             if c['status']=='open':
+                if hold: return
                 if t<=max(c['entered'],c.get('last_tick',-1)): return
                 event=target(c,t,b,n,now)
                 if event: release(w,now,event['cost'],D(event['net']))
@@ -87,7 +89,7 @@ class Paper:
                 acc=account(w,now)
                 common=dict(market=market_slug(a,akey),outcome=c['side'],close_time=akey+900)
                 signal=dict(common,action='BUY',id=common['market'],timestamp=akey+c['lock'],
-                            max_price=min(D(c['cap']),number(cfg['paper_max_entry'])),units=1)
+                            max_price=paper_cap(cfg) if hold else min(D(c['cap']),paper_cap(cfg)),units=1)
                 book=dict(common,open=True,ask=ask,ask_size=m,timestamp=sent)
                 if self.halted():
                     order=dict(status='SKIP',reason='emergency pause')
@@ -98,16 +100,17 @@ class Paper:
                 elif sum((D(json.loads(r[0])['cost']) for r in self.db.execute(
                         "SELECT body FROM calls WHERE status='open'")),D(0))!=D(w['risk']):
                     order=dict(status='SKIP',reason='wallet risk mismatch')
-                else: order=plan(cfg,acc,signal,book,now)
+                else: order=plan(cfg,acc,signal,book,now,cash_only=hold)
                 if order['status']=='PAPER':
                     qty=order['contracts']
                     cost=D(order['total_reserved'])
-                    reason=entry_block(cfg,b,ask,qty,cost)
+                    reason=entry_block(cfg,b,ask,qty,cost,hold=hold)
                     if reason:
                         order=dict(status='SKIP',reason=reason)
                     else:
                         reserve(w,cost)
                         c.update(position(qty,cost,cfg['fee_coefficient'],cfg['target_samples']))
+                        if hold: c['target']=None
                         c.update(entry=str(ask),entered=now,market=common['market'])
                 if order['status']=='SKIP': c.update(status='skipped',reason=order['reason'])
             self._save(w,c)
@@ -162,4 +165,5 @@ class Paper:
               (SELECT rowid FROM calls ORDER BY rowid DESC LIMIT 20) ORDER BY rowid DESC""")]
             return dict(now=now,wallet=w,account=acc,quotes=dict(self.quotes),pulses=dict(self.pulses),
                         calls=calls,assets=ASSETS,error=self.error,paused=cfg['paused'],halted=self.halted(),
+                        settlementOnly=cfg.get('paper_settlement_only') is True,percent=cfg['percent_per_unit'],
                         daily=cfg['daily_risk_pct'],maxOpen=cfg['max_open_pct'],mode=cfg['mode'])

@@ -4,7 +4,7 @@ from paper import Paper
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from capture import ASSETS,record,stop,event_name,append
-from sizer import settings,number
+from sizer import settings,number,paper_cap
 
 FIELDS='asset start received side units max_price available_usd start_equity_usd loss_today_usd open_risk_usd winner confidence threshold lock_seconds'.split()
 PAIR=secrets.token_hex(10)
@@ -24,8 +24,8 @@ def accept(s,now,cfg,path='calls.csv'):
     if start+900-now<=float(number(cfg['min_time_left_seconds'])): return 'Too late'
     if not (cfg['thresholds'][a]==s['threshold']<=s['confidence']<=100): return 'Check confidence setting'
     amount=number(cfg['paper_cash_usd'])
-    cap=number(cfg['paper_max_entry'])
-    if not amount or not 0<cap<number('0.93'): return 'Check paper settings'
+    cap=paper_cap(cfg)
+    if not amount or (cfg.get('paper_settlement_only') is not True and not 0<cap<number('0.93')): return 'Check paper settings'
     with mutex:
         if Path(path).exists():
             with open(path,encoding='utf-8-sig',newline='') as f:

@@ -26,6 +26,33 @@ class PaperTests(unittest.TestCase):
     def enter(self,a='BTC',start=900):
         self.engine.submit(signal(a,start),start+1,self.cfg)
         self.engine.quote(tick(a,start+3),start+2,self.cfg,start+3)
+    def test_settlement_only(self):
+        self.cfg.update(paper_settlement_only=True,percent_per_unit='10',max_order_usd='1',
+                        max_open_pct='1',daily_risk_pct='1')
+        for a in ('BTC','SOL'):
+            self.engine.submit(signal(a),901,self.cfg)
+            self.engine.quote(tick(a,903,'.97','.98'),902,self.cfg,903)
+            self.engine.quote(tick(a,906,'.99','1'),905,self.cfg,906)
+            c=self.engine.get(a,900)
+            self.assertEqual(c['status'],'open')
+            self.assertEqual(c['qty'],10 if a=='BTC' else 9)
+            self.assertIsNone(c['target'])
+        self.engine.settle('BTC',900,'UP',1801)
+        self.engine.settle('SOL',900,'DOWN',1801)
+        self.assertEqual(D(self.engine.wallet()['risk']),0)
+        self.assertEqual(self.engine.get('BTC',900)['status'],'settled')
+        self.enter('ETH',1800)
+        self.assertEqual(self.engine.get('ETH',1800)['status'],'open')
+
+    def test_existing_position_toggle(self):
+        self.enter()
+        self.cfg['paper_settlement_only']=True
+        self.engine.quote(tick('BTC',906,'.95','.96'),905,self.cfg,906)
+        self.assertEqual(self.engine.get('BTC',900)['status'],'open')
+        self.cfg['paper_settlement_only']=False
+        self.engine.quote(tick('BTC',909,'.95','.96'),908,self.cfg,909)
+        self.assertEqual(self.engine.get('BTC',900)['status'],'target')
+
     def test_simultaneous(self):
         with ThreadPoolExecutor(6) as pool:list(pool.map(self.enter,ASSETS))
         w=self.engine.state(self.cfg,904)

@@ -26,9 +26,11 @@ function render(){
  text('equity','Starting cash '+money(w.seed))
  text('pnl',money(w.realized));el('pnl').className=tone(+w.realized)
  text('risk',money(w.risk))
- text('riskcap','Limit '+money(w.opening*state.maxOpen/100))
- text('budget',money(Math.max(0,w.opening*state.daily/100-w.loss-w.risk)))
- text('daily','Resets at 00:00 UTC')
+ const hold=state.settlementOnly
+ text('policy',hold?'Paper · Hold to settlement · Entry cap and risk limits off · No take profit':'Polymarket US · 93¢ target · No automatic stop')
+ text('riskcap',hold?'No exposure cap':'Limit '+money(w.opening*state.maxOpen/100))
+ text('budget',hold?'Off':money(Math.max(0,w.opening*state.daily/100-w.loss-w.risk)))
+ text('daily',hold?'Available cash only':'Resets at 00:00 UTC')
  text('mode','Sizing · '+state.mode+'   /   No orders sent')
  text('halt',state.halted?'Resume entries':'Pause entries')
  el('halt').disabled=busy
@@ -65,7 +67,7 @@ function render(){
    cell(tr,new Date(c.start*1000).toISOString().slice(5,16).replace('T','  '),'muted')
    cell(tr,c.asset+' '+c.side,c.side==='UP'?'pos':'neg')
    cell(tr,c.confidence+'%');cell(tr,c.qty?((c.remaining??(c.status==='open'?c.qty:0))+' / '+c.qty):'—');cell(tr,cents(c.entry));cell(tr,cents(c.fills?.at(-1)?.price??c.exit))
-   const status=c.reason||({waiting:'Awaiting quote',target:'Target hit',settled:'Settled',open:c.start+900<=now?'Settling':c.fills?.length?'Partial · 93¢':'Open · 93¢'})[c.status]||c.status
+   const status=c.reason||({waiting:'Awaiting quote',target:'Target hit',settled:'Settled',open:c.start+900<=now?'Settling':hold?'Hold to settlement':c.fills?.length?'Partial · 93¢':'Open · 93¢'})[c.status]||c.status
    cell(tr,status,c.reason?'warn':c.status==='target'?'pos':'')
    cell(tr,c.net==null?'—':money(c.net),tone(+c.net))
  }

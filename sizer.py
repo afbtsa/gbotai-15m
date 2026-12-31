@@ -25,7 +25,11 @@ def settings():
     cfg.update(json.loads(path.read_text(encoding='utf-8-sig')))
     return cfg
 
-def plan(cfg, account, alert, book, now):
+def paper_cap(cfg):
+    # Largest valid price below one dollar at the supported decimal precision.
+    return D('0.99999999') if cfg.get('paper_settlement_only') is True else number(cfg['paper_max_entry'])
+
+def plan(cfg, account, alert, book, now, *, cash_only=False):
     def skip(reason):
         return dict(status='SKIP', reason=reason, contracts=0)
     if cfg['paused'] is not False:
@@ -58,8 +62,10 @@ def plan(cfg, account, alert, book, now):
     if max(pct,max_open,daily,theta)>1:
         raise ValueError('invalid rate')
     unit = {'percent':cash*pct,'recommended':cash*pct,'fixed':number(cfg['dollars_per_unit'])}[cfg['mode']]
-    budget = min(cash, unit*units, number(cfg['max_order_usd']),
-                 start*max_open-exposure, start*daily-loss-exposure).quantize(CENT,rounding=ROUND_DOWN)
+    budget = min(cash, unit*units)
+    if not cash_only:
+        budget = min(budget, number(cfg['max_order_usd']), start*max_open-exposure, start*daily-loss-exposure)
+    budget = budget.quantize(CENT,rounding=ROUND_DOWN)
     if budget <= 0:
         return skip('no remaining budget')
     depth = number(book['ask_size'])

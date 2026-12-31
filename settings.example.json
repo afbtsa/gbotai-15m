@@ -13,6 +13,7 @@
   "paused": false,
   "paper_cash_usd": "100",
   "paper_max_entry": "0.92",
+  "paper_settlement_only": false,
   "max_spread_cents": "100",
   "min_target_profit_cents": "0",
   "thresholds": {

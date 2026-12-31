@@ -10,9 +10,10 @@ from sizer import plan,settings,number
 from execution import TARGET,fee,position,target,fill
 STOPS=(0,5,10,15,20,25,30)
 
-def entry_block(cfg,bid,ask,q,cost):
+def entry_block(cfg,bid,ask,q,cost,*,hold=False):
     if not 0<=bid<ask<1 or (ask-bid)*100>number(cfg.get('max_spread_cents',100)):
         return 'invalid book or spread too wide'
+    if hold: return None
     upside=q*TARGET-fee(q,TARGET,cfg)-cost
     if ask>=TARGET or upside<=0: return 'no net upside at target'
     if upside*100<q*number(cfg.get('min_target_profit_cents',0)):
@@ -101,6 +102,8 @@ def save(path,rows):
             w.writerow(row)
 def run():
     cfg=settings()
+    if cfg.get('paper_settlement_only') is True:
+        print('Historical 93c comparison only. Paper settlement mode is unaffected.')
     if not Path('calls.csv').exists():
         print('Waiting for the first recorded call.')
         return

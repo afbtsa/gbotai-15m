@@ -13,6 +13,10 @@ class TestLock(unittest.TestCase):
         self.s=dict(asset='SOL',side='DOWN',confidence=79,threshold=75,lock=532,left=367,start=900,ms=1433000)
     def check(self,now=1433,**kw):
         return accept({**self.s,**kw},now,self.cfg,self.path)
+    def test_no_cap(self):
+        self.cfg['paper_settlement_only']=True
+        self.assertEqual(self.check(),'Saved for replay')
+        self.assertGreater(float(next(read(self.path))['max_price']),.9999)
     def test_stale_image(self):
         self.assertEqual(self.check(now=1509,ms=1509000,left=291),'Stale lock')
     def test_wrong_threshold(self):

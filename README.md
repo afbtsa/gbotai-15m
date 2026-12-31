@@ -57,3 +57,7 @@ Replay and streaming use the same partial target model. Each qualifying bid cont
 Run `Start.bat --record` to check for updates and open the paper recorder directly. Use Start.bat without arguments for the menu. Keep the console open while collecting calls. Chrome pairing is still required.
 
 The recorder now requests timestamped book URLs and rejects responses with a positive HTTP cache age or more than three seconds of request latency. New files such as BTC_timed.csv include the request start. Replays use that time for the entry delay and the receipt time for simulated execution. Keep both old and new files. Older BTC.csv style logs lack request times, so replay assumes instantaneous delivery for those rows. Previously recorded stale quotes cannot be repaired. Check exclusions before interpreting results.
+
+## 2.5.0 · Optional paper hold to settlement
+
+Set `paper_settlement_only` to true in local settings.json to disable the dollar order ceiling, aggregate exposure limit, daily loss budget, entry price ceiling and target-based exits together. This applies to the paper recorder only. Open positions wait for official results while enabled. Fees, valid prices below $1, available cash, configured sizing, quote depth, signal checks and manual pause remain in effect. Multiple positions can collectively use most of the paper balance. Set the flag to false to restore the saved limits and target. Historical menu comparisons continue to test the separate 93¢ strategy.
