@@ -100,6 +100,7 @@ class ExecutionTests(unittest.TestCase):
             try:
                 with self.assertRaises(HTTPError) as ex: request('https://example.invalid')
                 self.assertEqual(ex.exception.code,403)
+                ex.exception.close()
                 self.assertFalse(self.db.halted())
                 self.assertEqual(request(base),200)
                 self.assertTrue(self.db.halted())
@@ -124,3 +125,23 @@ class RecoveryTests(unittest.TestCase):
             record('BTC',False)
             self.assertEqual(resolve_mock.call_count,2)
             append.assert_called_once()
+
+class FreshnessTests(unittest.TestCase):
+    def test_cache_age(self):
+        from capture import fetch
+        with patch('capture.urllib.request.urlopen') as open_url:
+            response=open_url.return_value.__enter__.return_value
+            response.headers={'Age':'29'}
+            with self.assertRaisesRegex(ValueError,'cached'): fetch('markets/example/book')
+            self.assertIn('/book?ts=',open_url.call_args.args[0].full_url)
+            response.headers={'Age':'0'}
+            response.read.return_value=b'{}'
+            self.assertEqual(fetch('markets/example/book'),{})
+    def test_before_lock_and_late(self):
+        cfg=json.loads(Path('settings.example.json').read_text())
+        call,q=sample()
+        q[0].update(sent=900,ask='.50')
+        q[1].update(sent=901,ask='.60')
+        self.assertEqual(simulate(cfg,call,q,(0,))[0]['entry_time'],908)
+        q[2].update(sent=909)
+        with self.assertRaisesRegex(ValueError,'future request'): simulate(cfg,call,q,(0,))

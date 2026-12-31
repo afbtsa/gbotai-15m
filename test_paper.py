@@ -17,12 +17,12 @@ def tick(a,t=903,bid='.47',ask='.48',depth=99):
 class PaperTests(unittest.TestCase):
     def setUp(self):
         self.tmp=TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
         self.file=Path(self.tmp.name)/'account.sqlite'
         self.cfg=json.loads(Path('settings.example.json').read_text())
         self.engine=Paper(self.file,self.cfg)
     def tearDown(self):
         self.engine.db.close()
-        self.tmp.cleanup()
     def enter(self,a='BTC',start=900):
         self.engine.submit(signal(a,start),start+1,self.cfg)
         self.engine.quote(tick(a,start+3),start+2,self.cfg,start+3)

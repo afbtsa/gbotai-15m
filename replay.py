@@ -18,6 +18,12 @@ def entry_block(cfg,bid,ask,q,cost):
     if upside*100<q*number(cfg.get('min_target_profit_cents',0)):
         return 'target profit below minimum'
 
+def eligible(row,after,age):
+    t=number(row['received'])
+    sent=number(row.get('sent',t))
+    if sent>t: raise ValueError('future request time')
+    return sent>=after and t-sent<=number(age)
+
 def simulate(cfg,call,quotes,stops=STOPS):
     start=int(call['start'])
     market=event_name(call['asset'],start)
@@ -37,7 +43,7 @@ def simulate(cfg,call,quotes,stops=STOPS):
     for row in quotes:
         t=number(row['received'])
         if int(row['start'])!=start or row['asset']!=call['asset'] or not start<=t<start+900: raise ValueError('wrong round')
-        if t<issued+1: continue
+        if not eligible(row,issued+1,cfg['max_quote_age_seconds']): continue
         b,a=number(row['bid']),number(row['ask'])
         n,m=int(row['bid_size']),int(row['ask_size'])
         if not 0<=b<a<=1 or min(n,m)<0: raise ValueError('bad quote')
@@ -105,8 +111,9 @@ def run():
     wanted={(x['asset'],int(x['start'])) for x in calls}
     by_key=defaultdict(list)
     for a in ASSETS:
-        if Path(a+'.csv').exists():
-            for row in read(a+'.csv'):
+        for filename in (a+'.csv',a+'_timed.csv'):
+            if not Path(filename).exists(): continue
+            for row in read(filename):
                 key=a,int(row['start'])
                 if key in wanted: by_key[key].append(row)
     prepared=[];skipped=[];seen=set()
@@ -116,12 +123,12 @@ def run():
             if (a,s) in seen: raise ValueError('duplicate round')
             seen.add((a,s))
             if not by_key[a,s]: raise ValueError('no quotes')
+            quotes=[row for row in by_key[a,s] if eligible(row,number(call['received'])+1,cfg['max_quote_age_seconds'])]
+            if not quotes: raise ValueError('no timely entry quote')
             if not call['winner'] and '--resolve' in sys.argv:
                 call['winner']=result(resolve(a,s))
-            first=next((number(row['received']) for row in by_key[a,s]
-                        if number(row['received'])>=number(call['received'])+1),None)
-            if first is None: raise ValueError('no entry quote')
-            prepared.append((first,call,by_key[a,s]))
+            if call['winner'] not in ('UP','DOWN'): raise ValueError('pending settlement')
+            prepared.append((number(quotes[0]['received']),call,quotes))
         except Exception as e:
             skipped.append(dict(asset=a,start=s,stop_cents='all',reason=str(e)))
     if '--research' in sys.argv:

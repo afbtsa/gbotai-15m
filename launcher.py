@@ -29,7 +29,7 @@ def launch():
             return 1
         # The console delivers Ctrl+C to the whole process group. Keep the lock
         # while the menu handles an interrupted recording.
-        child=subprocess.Popen([sys.executable,'menu.py'])
+        child=subprocess.Popen([sys.executable,'bridge.py' if '--record' in sys.argv else 'menu.py'])
         while True:
             try: return child.wait()
             except KeyboardInterrupt: continue

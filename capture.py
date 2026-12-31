@@ -11,8 +11,12 @@ def event_name(asset,start):
     if asset not in ASSETS or start%900: raise ValueError('invalid round')
     return asset.lower()+'-updown-15m-'+time.strftime('%Y-%m-%d-%H%Mz',time.gmtime(start))
 def fetch(path):
+    book=path.endswith('/book')
+    if book: path+='?ts='+str(int(time.time()))
     req=urllib.request.Request('https://gateway.polymarket.us/v1/'+path,headers={'Accept':'application/json','User-Agent':'15m-paper-research/1.0'})
     with urllib.request.urlopen(req,timeout=8) as res:
+        if book and int(res.headers.get('Age','0'))!=0:
+            raise ValueError('cached book')
         return json.load(res,parse_float=D)
 def market_slug(asset,start):
     return ('cpc' if asset=='BTC' else 'cpc'+asset.lower())+'-'+event_name(asset,start)
@@ -34,7 +38,7 @@ def snapshot(asset,start,slug):
     sent=time.time()
     b=fetch('markets/'+slug+'/book')['marketData']
     now=round(time.time(),3)
-    if now-sent>5 or not start<=now<start+900: raise ValueError('late snapshot')
+    if now-sent>3 or not start<=now<start+900: raise ValueError('late snapshot')
     if b['marketSlug']!=slug or b['state']!='MARKET_STATE_OPEN': raise ValueError('inactive')
     def top(side,fn,empty):
         rows=b.get(side) or []
@@ -63,7 +67,7 @@ def record(asset,once,on_quote=None):
                 print('Verified',slug,flush=True)
             sent=round(time.time(),3)
             row=snapshot(asset,start,slug)
-            append(asset+'.csv',FIELDS,row)
+            append(asset+'_timed.csv',FIELDS+['sent'],[*row,sent])
             if on_quote: on_quote(row,sent)
             if once or time.time()-last>=60:
                 print(datetime.now(timezone.utc).strftime('%H:%M:%S UTC'),asset,'UP bid',row[3],'ask',row[5],flush=True)

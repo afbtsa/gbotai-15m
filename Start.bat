@@ -6,7 +6,11 @@ where py >nul 2>&1
 if errorlevel 1 set "runner=python"
 %runner% -c "import sys; sys.exit(sys.version_info < (3,10))"
 if errorlevel 1 goto missing
-%runner% launcher.py
+if /I "%~1"=="--record" (
+    %runner% launcher.py --record
+) else (
+    %runner% launcher.py
+)
 if errorlevel 1 pause
 exit /b
 :missing

@@ -39,7 +39,7 @@ def compare(cfg,prepared,stops,simulate):
     late=[]
     for _,call,ticks in test:
         after=number(call['received'])+3
-        quotes=[t for t in ticks if number(t['received'])>=after]
+        quotes=[t for t in ticks if number(t.get('sent',t['received']))>=after]
         late.append((number(quotes[0]['received']) if quotes else after,call,quotes))
     for name,cap,stop in variants:
         rows.append(score(cfg,test,cap,stop,simulate,'holdout',name))
