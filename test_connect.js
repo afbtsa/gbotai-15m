@@ -6,6 +6,7 @@ const nodes={pair:{}},url='https://gbotai.org/chart'
 const tabs=Array.from({length:6},(_,id)=>({id,url}))
 tabs.push({id:7,url:url+'s'},{id:8,url,incognito:true},{id:9,url,discarded:true})
 const event=()=>({addListener(fn){this.fire=fn}})
+let manifest=JSON.parse(fs.readFileSync('Browser/manifest.json')),reloads=0
 const chrome={
  storage:{local:{
   setAccessLevel:async o=>{level=o.accessLevel},
@@ -14,7 +15,7 @@ const chrome={
   remove:async keys=>{for(const k of [].concat(keys))delete data[k]}
  }},
  permissions:{request:async()=>access,contains:async()=>access,remove:async()=>{access=false}},
- runtime:{id:'self',getURL:p=>'chrome-extension://self/'+p,onStartup:event(),onInstalled:event(),onMessage:event(),
+ runtime:{getManifest:()=>manifest,reload:()=>reloads++,id:'self',getURL:p=>'chrome-extension://self/'+p,onStartup:event(),onInstalled:event(),onMessage:event(),
  sendMessage:msg=>new Promise(reply=>chrome.runtime.onMessage.fire(msg,{id:'self',url:chrome.runtime.getURL('popup.html')},reply))},
  tabs:{query:async()=>tabs,onUpdated:event()},
  scripting:{executeScript:async req=>urls.push(req.target.tabId)}
@@ -63,6 +64,18 @@ async function test(){
  await trigger()
  assert.equal(data.pair,code)
  assert.deepEqual(urls,[0,1,2,3,4,5])
+ const request=chrome.permissions.request
+ chrome.permissions.request=async()=>{throw Error('Only permissions specified in the manifest may be requested.')}
+ await nodes.select.onclick()
+ assert.equal(nodes.select.textContent,'Reload extension')
+ await nodes.select.onclick()
+ assert.equal(reloads,1)
+ chrome.permissions.request=request
+ manifest={version:'2.4.1'}
+ run('popup')
+ assert.match(nodes.status.textContent,/2.4.1/)
+ await nodes.select.onclick()
+ assert.equal(reloads,2)
  console.log('Permission, pairing, six-chart restore, export and disconnect passed')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})
