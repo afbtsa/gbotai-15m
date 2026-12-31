@@ -41,7 +41,10 @@ class TestLock(unittest.TestCase):
                 req=urllib.request.Request(url,b'{}',{'Content-Type':'application/json','X-Pair':'bad'})
                 with self.assertRaises(urllib.error.HTTPError) as cm: urllib.request.urlopen(req,timeout=2)
                 self.assertEqual(cm.exception.code,403)
+                cm.exception.close()
                 req.add_header('X-Pair',PAIR)
+                pair=urllib.request.Request(url.replace('/lock','/pair'),b'{}',{'Content-Type':'application/json','X-Pair':PAIR})
+                with urllib.request.urlopen(pair,timeout=3) as r:self.assertEqual(json.load(r),{'status':'Paired'})
                 with urllib.request.urlopen(req,timeout=2) as r:self.assertEqual(json.load(r)['status'],'Malformed lock')
             finally: server.shutdown()
     def test_http_lock(self):
@@ -67,3 +70,26 @@ class TestLock(unittest.TestCase):
         self.assertEqual(len(plans),7)
         self.assertEqual(plans[0]['side'],'DOWN')
         self.assertEqual(plans[0]['entry_time'],1436)
+
+class Reconnect(unittest.TestCase):
+    def test_persistent_code(self):
+        from bridge import pairing_code
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/'data'
+            first=pairing_code(root)
+            self.assertEqual(len(first),32)
+            self.assertEqual(first,pairing_code(root))
+            (root/'paper-pair.key').unlink()
+            self.assertNotEqual(first,pairing_code(root))
+            (root/'paper-pair.key').write_text('invalid')
+            with self.assertRaises(ValueError):pairing_code(root)
+    def test_supervisor(self):
+        import launcher
+        from unittest.mock import patch
+        with patch('launcher.subprocess.call',side_effect=[1,1,0]) as run,patch('launcher.time.sleep') as sleep:
+            self.assertEqual(launcher.supervise(),0)
+            self.assertEqual([t.args[0] for t in sleep.call_args_list],[2,4])
+            self.assertIn('--recover',run.call_args.args[0])
+        with patch('launcher.subprocess.call',return_value=130) as run:
+            self.assertEqual(launcher.supervise(),0)
+            run.assert_called_once()

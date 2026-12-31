@@ -1,5 +1,5 @@
 """Receive new 15m locks from the local browser. No account or order endpoints."""
-import csv,json,secrets,threading,time,webbrowser
+import os,re,sys,csv,json,secrets,threading,time,webbrowser
 from paper import Paper
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -9,6 +9,23 @@ from sizer import settings,number,paper_cap
 FIELDS='asset start received side units max_price available_usd start_equity_usd loss_today_usd open_risk_usd winner confidence threshold lock_seconds'.split()
 PAIR=secrets.token_hex(10)
 mutex=threading.Lock()
+
+def pairing_code(directory):
+    """Persist only for the real server, never for test imports."""
+    directory.mkdir(mode=0o700,exist_ok=True)
+    path=directory/'paper-pair.key'
+    try:
+        fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    except FileExistsError:
+        pass
+    else:
+        with os.fdopen(fd,'w',encoding='ascii') as out:
+            out.write(secrets.token_hex(16))
+    code=path.read_text(encoding='ascii').strip()
+    if not re.fullmatch('[0-9a-f]{32}',code):
+        raise ValueError('Invalid paper pairing file. Stop and reset pairing.')
+    return code
+
 
 def accept(s,now,cfg,path='calls.csv'):
     if not isinstance(s,dict) or any(type(s.get(k)) is not int for k in ('ms','start','lock','left','threshold','confidence')):
@@ -73,12 +90,14 @@ class Handler(BaseHTTPRequestHandler):
                 if type(value) is not bool: return self.respond('Invalid control',400)
                 self.server.paper.halt(value)
                 return self.respond('Paused' if value else 'Pause cleared',200)
-            if self.path not in ('/lock','/pulse') or not secrets.compare_digest(self.headers.get('X-Pair',''),PAIR):
-                return self.respond('Pairing required',403)
             n=int(self.headers.get('Content-Length','0'))
             if not 1<=n<=1024 or self.headers.get('Content-Type')!='application/json': return self.respond('Invalid input',400)
             self.connection.settimeout(3)
-            s=json.loads(self.rfile.read(n))
+            raw=self.rfile.read(n)
+            if self.path not in ('/lock','/pulse','/pair') or not secrets.compare_digest(self.headers.get('X-Pair',''),PAIR):
+                return self.respond('Pairing required',403)
+            if self.path=='/pair': return self.respond('Paired',200)
+            s=json.loads(raw)
             now=time.time()
             desk=getattr(self.server,'paper',None)
             if self.path=='/pulse':
@@ -111,6 +130,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__=='__main__':
     with ThreadingHTTPServer(('127.0.0.1',18493),Handler) as http:
+        PAIR=pairing_code(Path(__file__).resolve().parent/'data')
         desk=http.paper=Paper('paper.sqlite',settings())
         threading.Thread(target=desk.reconcile,args=(settings,),daemon=True).start()
         print('Dashboard  http://127.0.0.1:18493/',flush=True)
@@ -119,6 +139,7 @@ if __name__=='__main__':
         print('PAPER ONLY. Pair your chart extension using this local code:',PAIR,flush=True)
         for asset in ASSETS:
             threading.Thread(target=record,args=(asset,False,on_quote),daemon=True).start()
-        threading.Thread(target=webbrowser.open,args=('http://127.0.0.1:18493/',),daemon=True).start()
+        if '--recover' not in sys.argv:
+            threading.Thread(target=webbrowser.open,args=('http://127.0.0.1:18493/',),daemon=True).start()
         try: http.serve_forever()
         except KeyboardInterrupt: stop.set()

@@ -13,7 +13,7 @@ REMOTE='https://github.com/afbtsa/gbotai-15m.git'
 ROOT=Path(__file__).resolve().parent
 REQUIRED={'VERSION','Start.bat','launcher.py','updater.py','menu.py','Browser/manifest.json',
           'settings.example.json','bridge.py','capture.py','sizer.py','replay.py',
-          'test_bridge.py','test_replay.py','test_capture.js','test_paper.py','paper.py','portfolio.py','research.py','test_research.py','execution.py','test_execution.py','test_dashboard.js',
+          'test_bridge.py','test_replay.py','test_capture.js','test_paper.py','paper.py','portfolio.py','research.py','test_research.py','execution.py','test_execution.py','test_dashboard.js','test_connect.js',
           'Browser/dashboard.html','Browser/dashboard.css','Browser/dashboard.js'}
 VALID=re.compile(r'(?:[A-Za-z0-9_-]+\.(?:py|js|bat|txt|md)|test[_a-z]+\.json|settings\.example\.json|VERSION|\.gitignore|\.gitattributes|Browser/[A-Za-z0-9_-]+\.(?:js|html|json|css))\Z')
 
@@ -45,6 +45,7 @@ def validate(stage):
         for script in (stage/'Browser').glob('*.js'): command(stage,'node','--check',str(script))
         command(stage,'node','test_capture.js')
         command(stage,'node','test_dashboard.js')
+        command(stage,'node','test_connect.js')
 
 def update(path,remote,manual=False):
     if not manual and (path/'NO_AUTO_UPDATE').exists(): return 'Automatic updates disabled locally.'

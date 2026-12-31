@@ -22,7 +22,8 @@ async function monitor(){
  global.setInterval=fn=>{tick=fn;return 1}
  global.clearInterval=()=>{tick=null}
  global.document={body:{innerText:text,appendChild:()=>{}},createElement:()=>({style:{},remove(){}})}
- global.chrome={storage:{local:{set:async row=>logs.push(row)}},runtime:{sendMessage:async m=>{if(m.type==='pulse')return {status:'Connected'};sent.push(m);return {status:'saved'}}}}
+ global.chrome={runtime:{id:'fixture',sendMessage:async m=>{if(m.type==='observation'){logs.push({item:m.data});return}
+   if(m.type==='pulse')return {status:'Connected'};sent.push(m);return {status:'saved'}}}}
  now=1509000
  require('./Browser/select.js')
  assert.equal(sent.length,0)
@@ -39,6 +40,7 @@ async function monitor(){
  now=3233000
  let attempts=0
  chrome.runtime.sendMessage=async m=>{
+   if(m.type==='observation'){logs.push({item:m.data});return}
    if(m.type==='pulse')return {status:'Connected'}
    if(++attempts===1)throw Error('temporary outage')
    return {status:'Saved for replay'}
@@ -51,6 +53,7 @@ async function monitor(){
  assert.equal(Object.values(logs.at(-1))[0].status,'Saved for replay')
  now=4133000
  chrome.runtime.sendMessage=async m=>{
+   if(m.type==='observation'){logs.push({item:m.data});return}
    if(m.type==='pulse')return {status:'Connected'}
    attempts++
    return {status:'No response',retry:true}

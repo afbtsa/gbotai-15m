@@ -1,6 +1,7 @@
 (()=>{
  if(location.origin!=='https://gbotai.org'||!/^\/chart\/?$/.test(location.pathname))return
- globalThis.stopGBOTLog?.()
+ if(globalThis.gbotWatching)return
+ globalThis.gbotWatching=true
  const badge=document.createElement('div')
  badge.style.cssText='position:fixed;bottom:6px;left:6px;padding:10px;background:#064534;color:white;z-index:2147483647;font:14px system-ui;pointer-events:none'
  document.body.appendChild(badge)
@@ -8,7 +9,7 @@
  const born=Date.now()
  let stopped=false,pulseAt=0,busy=false,lastPulse=''
  function show(t){if(!stopped)badge.textContent='Paper only • '+t}
- function stop(){stopped=true;clearInterval(timer);badge.remove()}
+ function stop(){globalThis.gbotWatching=false;stopped=true;clearInterval(timer);badge.remove()}
  globalThis.stopGBOTLog=stop
  async function heartbeat(asset){
    pulseAt=Date.now()
@@ -18,7 +19,7 @@
    }catch{lastPulse='Recorder unreachable'}
  }
  async function check(){
-   if(!/^\/chart\/?$/.test(location.pathname)){stop();return}
+   if(!chrome.runtime.id||!/^\/chart\/?$/.test(location.pathname)){stop();return}
    if(busy||stopped)return
    const text=document.body.innerText,s=globalThis.parseLock(text)
    const titles=[...text.matchAll(/\b(BTC|XRP|ETH|SOL|BNB|ZEC)\s+15[-‐‑–— ]minute call\b/gi)]
@@ -60,7 +61,7 @@
      }
      item.done=true;item.status=status
      show(label+' • '+status)
-     try{await chrome.storage.local.set({[key]:{...s,start,time:ms,status,attempts:item.tries}})}
+     try{await chrome.runtime.sendMessage({type:'observation',data:{...s,start,time:ms,status,attempts:item.tries}})}
      catch{show('Local log unavailable')}
    }finally{busy=false}
  }

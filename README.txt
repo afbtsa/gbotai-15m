@@ -8,18 +8,18 @@ START
 1. Use Git for Windows and Python 3.10+. Run Install.bat once for updates.
    Run Start.bat on your Windows VPS. Choose 1. Keep the window running.
    You should see a local pairing code and verified exchange markets. Use
-   the code only on this machine. Restarting the bridge changes the code.
+   the code only on this machine. The recorder keeps it across restarts.
 2. In desktop Chrome on the same VPS open chrome://extensions. Remove the
    previous paper extension if installed. Enable Developer mode, click Load
    unpacked, and select the new Browser directory. Pin the extension.
 3. Sign in to https://gbotai.org/chart yourself. Pick one 15-minute coin,
    bring the full call card into view and choose the matching threshold.
-   Open the extension, enter the local code and press Watch this chart.
-   For other coins use separate chart tabs, if supported by GBOTai. Start
-   each watcher separately. Confirm the correct asset remains on each tab.
-   The watcher tries to resume after a refresh on the same chart tab.
-   Verify the heartbeat. If permission expired, click Watch this chart again.
-   Keep tabs active. A new browser session requires pairing again.
+   Open the extension, paste the local code, choose Pair & watch all charts
+   and grant GBOTai site access. Pair once per Chrome profile. For older
+   installs, reload the extension at chrome://extensions before pairing.
+   Use separate chart tabs for each coin and check the dashboard heartbeats.
+   Reopening or restoring chart tabs resumes watching after sign-in. Closed
+   or sleeping tabs cannot deliver calls. Keep tabs active.
    Browser throttling, sleep and page changes can cause missed calls.
 4. Watch the green badge and console. The first two seconds are ignored.
    A lock already present at startup is recorded locally as an observation

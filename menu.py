@@ -1,3 +1,4 @@
+from launcher import supervise
 import subprocess
 import sys
 import os
@@ -25,7 +26,7 @@ def menu():
             os.startfile('settings.json' if choice=='4' else 'README.txt')
         if choice in actions:
             try:
-                status=subprocess.call([sys.executable,*actions[choice]])
+                status=supervise() if choice=='1' else subprocess.call([sys.executable,*actions[choice]])
                 if choice=='7':
                     print('Restart Start.bat to use the checked version.')
                     return

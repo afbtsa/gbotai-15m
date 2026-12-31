@@ -1,29 +1,42 @@
 const el=id=>document.getElementById(id)
-const log=async()=>Object.values(await chrome.storage.local.get(null)).sort((a,b)=>a.time-b.time)
-async function run(action){
-  const [tab]=await chrome.tabs.query({currentWindow:true,active:true})
-  const url=new URL(tab.url)
-  if(url.origin!=='https://gbotai.org'||!/^\/chart\/?$/.test(url.pathname))throw Error('Open the GBOTai chart first.')
-  if(action==='select'){
-    const pair=el('pair').value.trim()
-    if(pair)await chrome.storage.session.set({pair})
-    if(!(await chrome.storage.session.get('pair')).pair)throw Error('Enter the pairing code')
-  }
-  const key='watch-'+tab.id
-  if(action==='select') await chrome.storage.session.set({[key]:true})
-  else await chrome.storage.session.remove(key)
-  await chrome.scripting.executeScript({target:{tabId:tab.id},files:action==='select'?['parser.js','select.js']:['stop.js']})
-  window.close()
+const origin={origins:['https://gbotai.org/*']}
+const local=chrome.storage.local
+const trusted=local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'})
+async function observations(){
+ await trusted
+ return Object.entries(await local.get(null)).filter(([k])=>/^(BTC|ETH|SOL|ZEC|XRP|BNB)-\d+$/.test(k))
 }
-for(const action of ['select','stop'])el(action).onclick=()=>run(action).catch(e=>el('status').textContent=e.message)
+async function connect(){
+ if(!await chrome.permissions.request(origin))throw Error('Allow GBOTai site access to reconnect.')
+ await trusted
+ const pair=el('pair').value.trim()||(await local.get('pair')).pair
+ if(!pair||!/^([0-9a-f]{32})$/.test(pair))throw Error('Paste the new recorder code.')
+ const res=await fetch('http://127.0.0.1:18493/pair',{method:'POST',redirect:'error',credentials:'omit',headers:{'Content-Type':'application/json','X-Pair':pair},body:'{}',signal:AbortSignal.timeout(3000)})
+ if(!res.ok||(await res.json()).status!=='Paired')throw Error('Check the pairing code.')
+ await local.set({pair})
+ el('pair').value=''
+ const r=await chrome.runtime.sendMessage({type:'resume'})
+ el('status').textContent=r?.ok?'Paired. Check connected charts on the paper dashboard.':'Paired. Refresh the chart tabs.'
+}
+async function disconnect(){
+ await trusted
+ await local.remove('pair')
+ const tabs=await chrome.tabs.query({url:origin.origins})
+ await Promise.allSettled(tabs.filter(t=>/^https:\/\/gbotai\.org\/chart\/?(?:[?#]|$)/.test(t.url)).map(t=>chrome.scripting.executeScript({target:{tabId:t.id},files:['stop.js']})))
+ await chrome.permissions.remove(origin)
+ el('status').textContent='Pairing forgotten.'
+}
+el('select').onclick=()=>connect().catch(e=>el('status').textContent=e.message)
+el('stop').onclick=()=>disconnect().catch(e=>el('status').textContent=e.message)
 el('save').onclick=async()=>{
-  const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(await log(),null,2)],{type:'application/json'}))
-  a.download='GBOTai_observations.json'
-  a.click()
-  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ const rows=(await observations()).map(([,v])=>v).sort((a,b)=>a.time-b.time)
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}))
+ a.download='GBOTai_observations.json'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 el('clear').onclick=async()=>{
-  if(confirm('Delete all locally stored observations?')){await chrome.storage.local.clear();el('status').textContent='Cleared'}
+ if(confirm('Delete locally stored observations?')){await local.remove((await observations()).map(([k])=>k));el('status').textContent='Cleared'}
 }
-log().then(rows=>el('status').textContent=rows.length+' local records. Keep the chart open.')
+trusted.then(()=>local.get('pair')).then(({pair})=>{el('status').textContent=pair?'Pairing saved on this device.':'Ready to pair.'})

@@ -6,7 +6,7 @@ Pair a visible GBOTai call card with a local Windows recorder, collect six Polym
 
 1. Install [Git for Windows](https://git-scm.com/download/win) and [Python 3.10+](https://www.python.org/downloads/windows/). The public repository can be cloned without signing in.
 2. Run **Install.bat** once to clone into `%LOCALAPPDATA%\GBOTai-15m`. If you already cloned the project with Git over HTTPS, open **Start.bat** in that checkout instead.
-3. Choose **1**. Load the installed **Browser** folder as an unpacked Chrome extension. Paste the local pairing code into the extension on your signed-in 15-minute chart and click **Watch this chart**. See [the setup guide](README.txt) for details.
+3. Choose **1**. Load the installed **Browser** folder as an unpacked Chrome extension. Paste the local pairing code into the extension on your signed-in 15-minute chart and click **Pair & watch all charts** and allow site access. See [the setup guide](README.txt) for details.
 
 For an older installation, stop recording first. Copy your settings.json and data CSVs into the new checkout before opening it. Keep the previous folder as a backup. Always load the extension from the installed folder.
 
@@ -24,7 +24,7 @@ Start.bat checks the main branch of https://github.com/afbtsa/gbotai-15m.git bef
 
 Only clean, fast-forward updates are applied. A failed fetch or candidate test leaves the current version installed. Set an empty file named `NO_AUTO_UPDATE` beside Start.bat to opt out. Option **7** manually checks for updates. A standalone ZIP can run offline. It needs Install.bat to enable Git updates.
 
-Updates wait for a restart. No background service or scheduled task is installed. After an extension change, click Reload on chrome://extensions, refresh your chart and pair again. A second Start.bat cannot update an active session. Use the launcher for this protection.
+Updates wait for a restart. No background service or scheduled task is installed. After an extension change, click Reload on chrome://extensions, refresh your charts and verify the dashboard. A second Start.bat cannot update an active session. Use the launcher for this protection.
 
 Your settings.json, calls, order books and replay results stay local. Save local data before maintenance. To review the previous revision use `git show refs/gbot/previous`. To temporarily run that revision with a clean checkout, close the recorder and run `git switch --detach refs/gbot/previous`. Return with `git switch main`. Startup will skip automatic updates while detached.
 
@@ -61,3 +61,11 @@ The recorder now requests timestamped book URLs and rejects responses with a pos
 ## 2.5.0 · Optional paper hold to settlement
 
 Set `paper_settlement_only` to true in local settings.json to disable the dollar order ceiling, aggregate exposure limit, daily loss budget, entry price ceiling and target-based exits together. This applies to the paper recorder only. Open positions wait for official results while enabled. Fees, valid prices below $1, available cash, configured sizing, quote depth, signal checks and manual pause remain in effect. Multiple positions can collectively use most of the paper balance. Set the flag to false to restore the saved limits and target. Historical menu comparisons continue to test the separate 93¢ strategy.
+
+## 2.6.0 · Reconnect and restart
+
+Reload the unpacked extension once in Chrome. Pair with the new code and approve access to gbotai.org. The extension watches open 15m chart pages at /chart, including restored and newly opened tabs. It cannot sign you in, restore closed tabs or choose coins. Check for six current watchers on the dashboard.
+
+The code stays in data/paper-pair.key and local Chrome extension storage. Keep both private. Observation exports exclude the code. Stop all & forget pairing clears the saved extension code and revokes site access. To rotate the recorder code, stop the recorder, delete data/paper-pair.key and start again.
+
+The recorder retries unexpected exits after 2 seconds, backing off to 60 seconds. Ctrl+C stops it. Closing the launcher ends supervision. A shortcut to Start.bat with the --record argument in the Windows Startup folder launches the recorder at user sign-in. Remove that shortcut to turn off startup. The repository alone does not install startup shortcuts.
