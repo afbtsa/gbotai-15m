@@ -15,7 +15,7 @@
 <div><label>Available cash</label><strong id="cash">—</strong><span id="equity"></span></div>
 <div><label>Realized P&amp;L</label><strong id="pnl">—</strong><span>Since first launch</span></div>
 <div><label>Open risk</label><strong id="risk">—</strong><span id="riskcap"></span></div>
-<div><label>Daily risk left</label><strong id="budget">—</strong><span id="daily"></span></div>
+<div><label id="budgetLabel">Daily risk left</label><strong id="budget">—</strong><span id="daily"></span></div>
 </section>
 <section class="panel">
 <div class="row strip"><h2>Markets <small>15m</small></h2><span id="watched"></span></div>
@@ -24,8 +24,14 @@
 </section>
 <section class="panel">
 <div class="row strip"><h2>Activity</h2><div id="tabs"><button aria-pressed="true">Recent</button><button>Open</button><button>Skipped</button></div></div>
-<div class="overflow"><table><thead><tr><th>Round · UTC</th><th>Call</th><th>Confidence</th><th>Left / bought</th><th>Entry</th><th>Last exit</th><th>Status</th><th>Net P&amp;L</th></tr></thead><tbody id="activity"></tbody></table></div>
+<div class="overflow"><table><thead><tr><th>Round · CT</th><th>Call</th><th>Confidence</th><th>Left / bought</th><th>Entry</th><th>Last exit</th><th>Status</th><th>Net P&amp;L</th></tr></thead><tbody id="activity"></tbody></table></div>
 </section>
-<footer class="row"><span>GBOTai v2.6.0 · Local simulation</span><span id="mode">No orders sent</span></footer>
+<section class="panel">
+<div class="row strip"><h2>Entry review <small>Paper only</small></h2></div>
+<div class="sub" id="entryReview"></div>
+<div class="sub" id="outcomes"></div>
+<div class="sub">Break-even includes simulated entry fees. Model confidence is unverified. This comparison does not block trades. Run Review G Bot.bat for the full history.</div>
+</section>
+<footer class="row"><span>GBOTai v2.7.0 · Local simulation</span><span id="mode">No orders sent</span></footer>
 </main>
 <script src="/dashboard.js"></script></html>

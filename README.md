@@ -75,3 +75,9 @@ Reload the unpacked extension once in Chrome. Pair with the new code and approve
 The code stays in data/paper-pair.key and local Chrome extension storage. Keep both private. Observation exports exclude the code. Stop all & forget pairing clears the saved extension code and revokes site access. To rotate the recorder code, stop the recorder, delete data/paper-pair.key and start again.
 
 The recorder retries unexpected exits after 2 seconds, backing off to 60 seconds. Ctrl+C stops it. Closing the launcher ends supervision. A shortcut to Start.bat with the --record argument in the Windows Startup folder launches the recorder at user sign-in. Remove that shortcut to turn off startup. The repository alone does not install startup shortcuts.
+
+## Paper review
+
+Run **Review.bat** in the installed project to reconcile the wallet and compare actual hold-to-settlement fills. The dashboard uses a recent activity window. The report reads the complete local paper ledger and timed books, excludes historical target orders from hold tests and uses the recorded quantity for each trade. Model edge equals locked confidence as a probability minus the fee-inclusive cost per contract. This is an uncalibrated estimate.
+
+A stop triggers at a displayed bid at least 5, 10 or 20 cents below entry. The test uses the first recorded bid requested at least one second later, charges the modeled exit fee and requires sufficient displayed size. Gaps over ten seconds, missing exit observations and insufficient size exclude the trade from both sides of that comparison. Missing data can bias results. Drawdown uses realized results ordered by each scenario’s exit time and excludes intratrade moves. No change to entry, sizing, risk or exit settings. Keep local data private.

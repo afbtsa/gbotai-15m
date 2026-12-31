@@ -24,14 +24,18 @@ const context={
    halted=JSON.parse(options.body).halted
    return {ok:true}
   }
-  return {ok:true,json:async()=>({now:910,wallet:{seed:100,opening:100,realized:0,risk:0},
-    account:{available_usd:100},daily:3,maxOpen:2,assets:['BTC'],pulses:{},quotes:{},halted,
+  return {ok:true,json:async()=>({now:910,settlementOnly:true,mode:'percent',percent:'10',wallet:{seed:100,opening:100,realized:0,risk:0},
+    account:{available_usd:'87.52'},daily:3,maxOpen:2,assets:['BTC'],pulses:{},quotes:{},halted,
     calls:[{asset:'BTC',side:'UP',start:900,confidence:81,qty:2,remaining:1,entry:'.4',
             status:'open',net:'.5',fills:[{price:'.93'}]}]})}
  }
 }
 vm.runInNewContext(fs.readFileSync('Browser/dashboard.js','utf8'),context)
 setImmediate(async()=>{
+ assert.equal(node('budget').textContent,'$8.75')
+ assert.match(node('notice').textContent,/BTC/)
+ vm.runInNewContext("review([{asset:'SOL',target:null,qty:10,initial_cost:'8.12',confidence:81,status:'open'}])",context)
+ assert.match(node('entryReview').textContent,/81.20%/)
  const cells=node('activity').rows[0].cells
  assert.equal(cells[3].textContent,'1 / 2')
  assert.equal(cells[5].textContent,'93¢')

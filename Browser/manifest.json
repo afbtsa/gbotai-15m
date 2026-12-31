@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GBOTai 15m locked calls \u00b7 Paper",
-  "version": "2.6.2",
+  "version": "2.7.0",
   "description": "Watch visible 15-minute locked calls and forward only structured fields to a paired local paper recorder.",
   "permissions": [
     "storage",
