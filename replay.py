@@ -1,0 +1,118 @@
+"""15m single-entry event study. Research only, no order routing."""
+import csv,sys
+from collections import defaultdict
+from pathlib import Path
+from decimal import Decimal as D,ROUND_UP
+from capture import ASSETS,resolve,result,event_name
+from sizer import plan,settings,number
+
+TARGET=D('.93')
+STOPS=(0,5,10,15,20,25,30)
+def fee(q,p,cfg):
+    return (q*p*(1-p)*number(cfg['fee_coefficient'])).quantize(D('.01'),rounding=ROUND_UP)
+
+def simulate(cfg,call,quotes):
+    start=int(call['start'])
+    market=event_name(call['asset'],start)
+    side=call['side']
+    issued=number(call['received'])
+    win=call['winner']
+    if side not in ('UP','DOWN') or win not in ('UP','DOWN'): raise ValueError('side or official settlement missing')
+    if not start<=issued<start+900: raise ValueError('signal outside round')
+    cap=number(call['max_price'])
+    if not 0<cap<1: raise ValueError('invalid price cap')
+    ticks=[]
+    for row in quotes:
+        t=number(row['received'])
+        if int(row['start'])!=start or row['asset']!=call['asset'] or not start<=t<start+900: raise ValueError('wrong round')
+        if t<issued+1: continue
+        b,a=number(row['bid']),number(row['ask'])
+        n,m=int(row['bid_size']),int(row['ask_size'])
+        if not 0<=b<a<=1 or min(n,m)<0: raise ValueError('bad quote')
+        if side=='DOWN': b,n,a,m=1-a,m,1-b,n
+        if ticks and not 0<t-ticks[-1][0]<=8: raise ValueError('quote gap or duplicate')
+        ticks.append((t,b,n,a,m))
+    if not ticks or start+900-ticks[-1][0]>8: raise ValueError('incomplete quote history')
+    t,b,n,a,m=ticks[0]
+    if a>=TARGET: raise ValueError('entry at or above target')
+    account={k:call[k] for k in ('available_usd','start_equity_usd','loss_today_usd','open_risk_usd')}
+    account['timestamp']=t
+    alert=dict(id=market,action='BUY',market=market,outcome=side,max_price=cap,units=call['units'],timestamp=issued,close_time=start+900)
+    book=dict(market=market,outcome=side,ask=a,ask_size=m,open=True,timestamp=t,close_time=start+900)
+    order=plan(cfg,account,alert,book,t)
+    if order['status']!='PAPER': raise ValueError(order['reason'])
+    q=order['contracts']
+    cost=D(order['total_reserved'])
+    if q*TARGET-fee(q,TARGET,cfg)<=cost: raise ValueError('no net upside at target')
+    rows=[]
+    for cents in STOPS:
+        floor=a-D(cents)/100
+        armed=False
+        prev_target=False
+        reason='settled'
+        px=D(int(win==side))
+        when=start+900
+        for tick,bid,depth,_,_ in ticks[1:]:
+            if armed and depth>=q and bid>0:
+                reason,px,when='stop',bid,tick
+                break
+            if (prev_target or cfg.get('target_samples',2)==1) and bid>=TARGET and depth>=q:
+                reason,px,when='target',TARGET,tick
+                break
+            prev_target=bid>=TARGET and depth>=q
+            if cents and bid<=floor and bid>0: armed=True
+        pnl=q*px-cost-fee(q,px,cfg)
+        rows.append(dict(start=start,asset=call['asset'],side=side,stop_cents=cents,
+                         entry_time=t,entry=a,contracts=q,exit_time=when,exit_price=px,reason=reason,net=pnl))
+    return rows
+
+def read(path):
+    with open(path,encoding='utf-8-sig',newline='') as f: yield from csv.DictReader(f)
+def save(path,rows):
+    if not rows:
+        Path(path).write_text('')
+        return
+    with open(path,'w',newline='') as f:
+        w=csv.DictWriter(f,fieldnames=rows[0].keys())
+        w.writeheader()
+        w.writerows(rows)
+def run():
+    cfg=settings()
+    if not Path('calls.csv').exists():
+        print('Waiting for the first recorded call.')
+        return
+    calls=sorted(read('calls.csv'),key=lambda x:number(x['received']))
+    if not calls:
+        print('No calls imported. No backtest results. See README.txt.')
+        return
+    wanted={(x['asset'],int(x['start'])) for x in calls}
+    by_key=defaultdict(list)
+    for a in ASSETS:
+        if Path(a+'.csv').exists():
+            for row in read(a+'.csv'):
+                key=a,int(row['start'])
+                if key in wanted: by_key[key].append(row)
+    results=[];skipped=[];seen=set()
+    for call in calls:
+        a,s=call['asset'],int(call['start'])
+        try:
+            if (a,s) in seen: raise ValueError('duplicate round')
+            seen.add((a,s))
+            if not by_key[a,s]: raise ValueError('no quotes')
+            if not call['winner'] and '--resolve' in sys.argv:
+                call['winner']=result(resolve(a,s))
+            results.extend(simulate(cfg,call,by_key[a,s]))
+        except Exception as e:
+            skipped.append(dict(asset=a,start=s,reason=str(e)))
+    save('trades.csv',results)
+    save('skipped.csv',skipped)
+    print('Calls',len(calls),'excluded',len(skipped),'paired',len(results)//len(STOPS))
+    if not results:
+        print('No usable rounds. See skipped.csv.')
+        return
+    for stop in STOPS:
+        rows=[r for r in results if r['stop_cents']==stop]
+        print('Stop',str(stop)+'c' if stop else 'off','| net USD',sum(r['net'] for r in rows),
+              '| TP',sum(r['reason']=='target' for r in rows),'| SL',sum(r['reason']=='stop' for r in rows))
+    print('Independent entries. Inspect skipped.csv for selection bias. No live settings changed.')
+if __name__=='__main__': run()

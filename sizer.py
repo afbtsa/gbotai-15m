@@ -1,0 +1,82 @@
+"""Offline binary-contract sizing. No network, order submission or credential handling."""
+from decimal import Decimal as D, ROUND_DOWN, ROUND_UP
+from pathlib import Path
+import json
+
+CENT = D('0.01')
+
+def number(v):
+    try: x = D(str(v))
+    except ArithmeticError as exc: raise ValueError('missing or invalid number') from exc
+    if not x.is_finite() or x < 0 or x > 10**10 or x.as_tuple().exponent < -8:
+        raise ValueError('invalid nonnegative number')
+    return x
+
+def settings():
+    path = Path(__file__).with_name('settings.json')
+    defaults = path.with_name('settings.example.json')
+    if not path.exists():
+        try:
+            with path.open('xb') as out:
+                out.write(defaults.read_bytes())
+        except FileExistsError:
+            pass
+    cfg = json.loads(defaults.read_text(encoding='utf-8-sig'))
+    cfg.update(json.loads(path.read_text(encoding='utf-8-sig')))
+    return cfg
+
+def plan(cfg, account, alert, book, now):
+    def skip(reason):
+        return dict(status='SKIP', reason=reason, contracts=0)
+    if cfg['paused'] is not False:
+        return skip('paused')
+    if alert['action'] != 'BUY' or alert['outcome'] not in ('UP','DOWN','YES','NO'):
+        return skip('unsupported signal')
+    if not all(isinstance(alert[k],str) and alert[k].strip() for k in ('id','market')):
+        return skip('missing identifiers')
+    if any(alert[k]!=book[k] for k in ('market','outcome','close_time')):
+        return skip('contract mismatch')
+    if book['open'] is not True:
+        return skip('market closed')
+    now = number(now)
+    for obj, key in [(alert,'max_age_seconds'),(book,'max_quote_age_seconds'),(account,'max_quote_age_seconds')]:
+        if not 0 <= now-number(obj['timestamp']) <= number(cfg[key]):
+            return skip('stale or future data')
+    if number(book['close_time'])-now <= number(cfg['min_time_left_seconds']):
+        return skip('too close to expiry')
+    p, cap = number(book['ask']),number(alert['max_price'])
+    if not 0 < p <= cap < 1:
+        return skip('price outside limit')
+    units = number(alert['units']) if cfg['mode']=='recommended' else D(1)
+    if not 0 < units <= number(cfg['max_units']):
+        return skip('unit count outside limits')
+    cash, start, exposure, loss = [number(account[k]) for k in
+        ('available_usd','start_equity_usd','open_risk_usd','loss_today_usd')]
+    pct, max_open, daily = [number(cfg[k])/100 for k in
+        ('percent_per_unit','max_open_pct','daily_risk_pct')]
+    theta = number(cfg['fee_coefficient'])
+    if max(pct,max_open,daily,theta)>1:
+        raise ValueError('invalid rate')
+    unit = {'percent':cash*pct,'recommended':cash*pct,'fixed':number(cfg['dollars_per_unit'])}[cfg['mode']]
+    budget = min(cash, unit*units, number(cfg['max_order_usd']),
+                 start*max_open-exposure, start*daily-loss-exposure).quantize(CENT,rounding=ROUND_DOWN)
+    if budget <= 0:
+        return skip('no remaining budget')
+    depth = number(book['ask_size'])
+    if depth!=int(depth) or depth<1:
+        return skip('no whole contracts at ask')
+    def reserve(n):
+        return (n*p*(1-p)*theta).quantize(CENT,rounding=ROUND_UP)
+    low, high = 0, min(int(depth), int(budget//p))
+    while low < high:
+        n = (low+high+1)//2
+        if n*p+reserve(n) <= budget:
+            low = n
+        else:
+            high = n-1
+    if not low:
+        return skip('one contract exceeds budget')
+    fee = reserve(low)
+    return dict(status='PAPER', market=alert['market'], outcome=alert['outcome'],
+                contracts=low, limit=str(p), fee_reserve=str(fee),
+                total_reserved=str(low*p+fee), budget=str(budget))

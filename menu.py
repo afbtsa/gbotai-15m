@@ -1,0 +1,33 @@
+import subprocess
+import sys
+import os
+from pathlib import Path
+from sizer import settings
+
+def menu():
+    settings()
+    print('GBOTai 15m | PAPER ONLY | v'+Path('VERSION').read_text().strip())
+    print('Folder',Path.cwd())
+    actions={'1':['bridge.py'],'2':['capture.py','--all'],'3':['replay.py','--resolve'],
+             '5':['-m','unittest','-q'],'7':['updater.py','--manual']}
+    while True:
+        print("""
+1  Record locks and quotes         5  Run tests
+2  Record all six books only       6  Read setup guide
+3  Replay stops and 93c target     7  Check for updates now
+4  Edit local settings             8  Quit
+""")
+        choice=input('Select 1-8 > ').strip()
+        if choice=='8': return
+        if choice in ('4','6'):
+            os.startfile('settings.json' if choice=='4' else 'README.txt')
+        if choice in actions:
+            try:
+                status=subprocess.call([sys.executable,*actions[choice]])
+                if choice=='7':
+                    print('Restart Start.bat to use the checked version.')
+                    return
+                if status: print('Command ended with status',status)
+            except KeyboardInterrupt:
+                print('Recording stopped.')
+if __name__=='__main__': menu()

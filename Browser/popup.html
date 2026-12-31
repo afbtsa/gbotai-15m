@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+body{font:14px system-ui;width:270px;background:#111b23;color:#f8fcff;padding:12px}
+button{display:block;width:100%;padding:10px;border:none;border-radius:7px;margin:7px 0;font-weight:bold;background:#b2efd9;color:#0e2c2f;cursor:pointer}
+#clear{background:#304654;color:white}
+p{line-height:1.45}
+</style>
+<h3>15m · Local alert recorder</h3>
+<p>Run option 1 in Start.bat. Paste the local code once per session. Open a 15m chart in this tab.</p>
+<input id="pair" autocomplete="off" type="password" placeholder="Local pairing code" style="width:92%;padding:8px">
+<button id="select">Watch this chart</button>
+<button id="stop">Stop watching</button>
+<button id="save">Save observations</button>
+<button id="clear">Clear local log</button>
+<p id="status"></p>
+<script src="popup.js"></script>
