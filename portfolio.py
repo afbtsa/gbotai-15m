@@ -46,6 +46,7 @@ def chronological(cfg,prepared,stops,simulate):
                 continue
             cost=row['cost']
             reserve(state,cost)
-            heapq.heappush(due,(row['exit_time'],seq,cost,row['net']))
+            for event in row['fills']:
+                heapq.heappush(due,(event['time'],seq,D(event['cost']),D(event['net'])))
             trades.append(dict(**row,cash_before=snap['available_usd'],open_risk_after=state['risk']))
     return trades,excluded

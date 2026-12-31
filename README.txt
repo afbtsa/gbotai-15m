@@ -116,3 +116,10 @@ Option 9 compares entry caps and stops on a chronological split. Check
 comparison.csv and unpaired.csv. See README.md for assumptions. No settings
 are changed. Pause recording before replay. Paper entries now wait for
 outstanding settlements and skip when the wallet and reserved costs differ.
+
+2.4.0 PAPER EXECUTION
+Use Pause entries on the dashboard to stop buys and cancel waiting calls.
+It survives restarts. Recording, simulated exits and settlement continue.
+Resume entries requires confirmation. Partial 93-cent exits release only
+the filled cost basis. Each fill incurs a separately rounded fee estimate.
+Left / bought shows remaining and original contracts. See README.md.

@@ -14,6 +14,8 @@ def fetch(path):
     req=urllib.request.Request('https://gateway.polymarket.us/v1/'+path,headers={'Accept':'application/json','User-Agent':'15m-paper-research/1.0'})
     with urllib.request.urlopen(req,timeout=8) as res:
         return json.load(res,parse_float=D)
+def market_slug(asset,start):
+    return ('cpc' if asset=='BTC' else 'cpc'+asset.lower())+'-'+event_name(asset,start)
 def resolve(asset,start):
     name=event_name(asset,start)
     e=fetch('events/slug/'+name)['event']
@@ -21,7 +23,7 @@ def resolve(asset,start):
     if e['slug']!=name or ts(e['startDate'])!=start or ts(e['endDate'])!=start+900:
         raise ValueError('wrong window')
     m,=e['markets']
-    if m['slug']!=('cpc' if asset=='BTC' else 'cpc'+asset.lower())+'-'+name or 'settle to Up' not in m['description'] or 'CF Benchmarks' not in m['description']:
+    if m['slug']!=market_slug(asset,start) or 'settle to Up' not in m['description'] or 'CF Benchmarks' not in m['description']:
         raise ValueError('check settlement rule')
     return m['slug']
 def result(slug):
@@ -71,7 +73,8 @@ def record(asset,once,on_quote=None):
         except Exception as e:
             print('NO QUOTE',asset,e,flush=True)
             if once: return
-            stop.wait(10)
+            cached=None
+            stop.wait(2)
 def main():
     assets=ASSETS if '--all' in sys.argv else ['BTC']
     if len(assets)==1: return record('BTC','--once' in sys.argv)

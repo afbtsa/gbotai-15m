@@ -13,7 +13,7 @@ REMOTE='https://github.com/afbtsa/gbotai-15m.git'
 ROOT=Path(__file__).resolve().parent
 REQUIRED={'VERSION','Start.bat','launcher.py','updater.py','menu.py','Browser/manifest.json',
           'settings.example.json','bridge.py','capture.py','sizer.py','replay.py',
-          'test_bridge.py','test_replay.py','test_capture.js','test_paper.py','paper.py','portfolio.py','research.py','test_research.py',
+          'test_bridge.py','test_replay.py','test_capture.js','test_paper.py','paper.py','portfolio.py','research.py','test_research.py','execution.py','test_execution.py','test_dashboard.js',
           'Browser/dashboard.html','Browser/dashboard.css','Browser/dashboard.js'}
 VALID=re.compile(r'(?:[A-Za-z0-9_-]+\.(?:py|js|bat|txt|md)|test[_a-z]+\.json|settings\.example\.json|VERSION|\.gitignore|\.gitattributes|Browser/[A-Za-z0-9_-]+\.(?:js|html|json|css))\Z')
 
@@ -40,10 +40,11 @@ def validate(stage):
     require(json.loads((stage/'Browser/manifest.json').read_text())['version']==version,'Extension version mismatch.')
     json.loads((stage/'settings.example.json').read_text())
     command(stage,sys.executable,'-m','compileall','-q','.')
-    command(stage,sys.executable,'-m','unittest','-q','test_bridge','test_replay','test_paper','test_research')
+    command(stage,sys.executable,'-m','unittest','-q','test_bridge','test_replay','test_paper','test_research','test_execution')
     if shutil.which('node'):
         for script in (stage/'Browser').glob('*.js'): command(stage,'node','--check',str(script))
         command(stage,'node','test_capture.js')
+        command(stage,'node','test_dashboard.js')
 
 def update(path,remote,manual=False):
     if not manual and (path/'NO_AUTO_UPDATE').exists(): return 'Automatic updates disabled locally.'

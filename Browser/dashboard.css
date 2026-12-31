@@ -71,3 +71,6 @@ footer{flex-wrap:wrap}.panel{margin-top:14px}
  #activity td:nth-child(8){grid-column:span 2}
  #activity .empty{grid-column:span 4}
 }
+#halt{border:1px solid currentColor;font-weight:600}
+#halt:disabled{opacity:.55;cursor:wait}
+@media(max-width:520px){.headline{flex-wrap:wrap;gap:9px}.headline .count{width:100%}}

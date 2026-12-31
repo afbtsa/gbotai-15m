@@ -30,6 +30,9 @@ function render(){
  text('budget',money(Math.max(0,w.opening*state.daily/100-w.loss-w.risk)))
  text('daily','Resets at 00:00 UTC')
  text('mode','Sizing · '+state.mode+'   /   No orders sent')
+ text('halt',state.halted?'Resume entries':'Pause entries')
+ el('halt').disabled=busy
+ el('halt').className=state.halted?'pos':'neg'
  let watched=0,fresh=0
  el('markets').replaceChildren()
  for(const a of assets){
@@ -52,7 +55,7 @@ function render(){
  text('feed',fresh+'/6 feeds current')
  el('feed').className='dot '+(fresh===6?'pos':'warn')
  text('watched',watched+' of 6 charts connected')
- const msg=state.error||(state.paused?'New entries paused':!watched?'No chart heartbeat. Pair the extension on a signed-in 15-minute chart.':fresh<6?'Some quotes are delayed or unavailable. Check the recorder.':'')
+ const msg=state.halted?'Emergency pause active. Open positions still exit.':state.error||(state.paused?'New entries paused':!watched?'No chart heartbeat. Pair the extension on a signed-in 15-minute chart.':fresh<6?'Some quotes are delayed or unavailable. Check the recorder.':'')
  el('notice').hidden=!msg;text('notice',msg)
  const body=el('activity')
  body.replaceChildren()
@@ -61,17 +64,32 @@ function render(){
    const tr=body.insertRow()
    cell(tr,new Date(c.start*1000).toISOString().slice(5,16).replace('T','  '),'muted')
    cell(tr,c.asset+' '+c.side,c.side==='UP'?'pos':'neg')
-   cell(tr,c.confidence+'%');cell(tr,c.qty||'—');cell(tr,cents(c.entry));cell(tr,cents(c.exit))
-   const status=c.reason||({waiting:'Awaiting quote',target:'Target hit',settled:'Settled',open:c.start+900<=now?'Settling':'Open'})[c.status]||c.status
+   cell(tr,c.confidence+'%');cell(tr,c.qty?((c.remaining??(c.status==='open'?c.qty:0))+' / '+c.qty):'—');cell(tr,cents(c.entry));cell(tr,cents(c.fills?.at(-1)?.price??c.exit))
+   const status=c.reason||({waiting:'Awaiting quote',target:'Target hit',settled:'Settled',open:c.start+900<=now?'Settling':c.fills?.length?'Partial · 93¢':'Open · 93¢'})[c.status]||c.status
    cell(tr,status,c.reason?'warn':c.status==='target'?'pos':'')
    cell(tr,c.net==null?'—':money(c.net),tone(+c.net))
  }
  if(!body.rows.length)cell(body.insertRow(),'No matching calls yet','empty').colSpan=8
 }
-for(const b of document.querySelectorAll('button'))b.onclick=()=>{
+for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{
  filter=b.textContent
- for(const other of document.querySelectorAll('button'))other.setAttribute('aria-pressed',String(b===other))
+ for(const other of document.querySelectorAll('#tabs button'))other.setAttribute('aria-pressed',String(b===other))
  if(state)render()
+}
+let busy=false
+el('halt').onclick=async()=>{
+ if(!state||busy)return
+ const halted=!state.halted
+ if(!halted&&!confirm('Allow new paper entries again?'))return
+ busy=true
+ el('halt').disabled=true
+ try{
+  const response=await fetch('/halt',{method:'POST',headers:{'Content-Type':'application/json','X-Desk':'paper'},
+    body:JSON.stringify({halted}),signal:AbortSignal.timeout(3500)})
+  if(!response.ok)throw Error()
+  if(state){state.halted=halted;render()}
+ }catch{alert('Change unconfirmed. Check the recorder and pause status.')}
+ finally{busy=false;el('halt').disabled=!state}
 }
 async function poll(){
  try{
@@ -79,7 +97,7 @@ async function poll(){
    if(!r.ok)throw Error()
    state=await r.json();render()
  }catch{
-   state=null
+   state=null;el('halt').disabled=true
    text('feed','Disconnected');el('feed').className='dot neg'
    text('notice','Recorder unavailable. Values are frozen. Reconnecting…')
    el('notice').hidden=false;text('timer','--:--')

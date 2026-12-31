@@ -2,7 +2,9 @@
 from decimal import Decimal as D
 import sqlite3,threading,json,time
 from portfolio import ledger,account,reserve,release
-from replay import TARGET,fee,entry_block
+from replay import entry_block
+from execution import position,target,fill
+from capture import market_slug
 from sizer import plan,number
 from capture import resolve,result,ASSETS,stop
 
@@ -14,6 +16,8 @@ class Paper:
         self.pulses={}
         self.error=''
         self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS control(id INTEGER PRIMARY KEY, halted INTEGER NOT NULL);
+        INSERT OR IGNORE INTO control VALUES(1,0);
         CREATE TABLE IF NOT EXISTS wallet(id INTEGER PRIMARY KEY, body TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS calls(asset TEXT,start INTEGER,status TEXT,body TEXT,
             PRIMARY KEY(asset,start));
@@ -21,6 +25,20 @@ class Paper:
         """)
         with self.db:
             self.db.execute('INSERT OR IGNORE INTO wallet VALUES(1,?)',(json.dumps(ledger(cfg['paper_cash_usd'])),))
+
+    def halted(self):
+        return bool(self.db.execute('SELECT halted FROM control WHERE id=1').fetchone()[0])
+
+    def halt(self,value):
+        if type(value) is not bool: raise ValueError('boolean required')
+        with self.guard,self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            self.db.execute("UPDATE control SET halted=? WHERE id=1",(value,))
+            if value:
+                for body, in self.db.execute("SELECT body FROM calls WHERE status='waiting'").fetchall():
+                    c=json.loads(body)
+                    c.update(status='skipped',reason='emergency pause')
+                    self._save(self.wallet(),c)
 
     def wallet(self):
         return json.loads(self.db.execute('SELECT body FROM wallet WHERE id=1').fetchone()[0])
@@ -42,13 +60,10 @@ class Paper:
             w=self.wallet()
             c=dict(asset=s['asset'],start=s['start'],side=s['side'],confidence=s['confidence'],
                    received=round(now,3),lock=s['lock'],status='waiting',cap=cfg['paper_max_entry'])
+            c['market']=market_slug(c['asset'],c['start'])
+            if self.halted(): c.update(status='skipped',reason='emergency pause')
             self._save(w,c)
             return True
-
-    def _exit(self,w,c,t,px,reason):
-        pnl=c['qty']*px-D(c['cost'])-fee(c['qty'],px,{'fee_coefficient':c['rate']})
-        release(w,t,c['cost'],pnl)
-        c.update(status=reason,net=str(pnl),exit=str(px),closed=t)
 
     def quote(self,row,sent,cfg,now=None):
         akey,a,t,b,n,ask,m=row
@@ -64,22 +79,19 @@ class Paper:
             if c['side']=='DOWN': b,n,ask,m=1-ask,m,1-b,n
             w=self.wallet()
             if c['status']=='open':
-                if t<=max(c['entered'],c.get('hit',-1)): return
-                hit=b>=TARGET and n>=c['qty']
-                if hit and (c['samples']==1 or 0<t-c.get('hit',-100)<=8):
-                    self._exit(w,c,now,TARGET,'target')
-                elif hit or 'hit' in c:
-                    if hit: c['hit']=t
-                    else: c.pop('hit',None)
-                else: return
+                if t<=max(c['entered'],c.get('last_tick',-1)): return
+                event=target(c,t,b,n,now)
+                if event: release(w,now,event['cost'],D(event['net']))
             else:
                 if sent<c['received']+1: return
                 acc=account(w,now)
-                common=dict(market=f'{a}-{akey}',outcome=c['side'],close_time=akey+900)
+                common=dict(market=market_slug(a,akey),outcome=c['side'],close_time=akey+900)
                 signal=dict(common,action='BUY',id=common['market'],timestamp=akey+c['lock'],
                             max_price=min(D(c['cap']),number(cfg['paper_max_entry'])),units=1)
                 book=dict(common,open=True,ask=ask,ask_size=m,timestamp=sent)
-                if cfg['mode']=='recommended':
+                if self.halted():
+                    order=dict(status='SKIP',reason='emergency pause')
+                elif cfg['mode']=='recommended':
                     order=dict(status='SKIP',reason='no explicit units')
                 elif self.db.execute("SELECT 1 FROM calls WHERE status='open' AND start+900<=?",(now,)).fetchone():
                     order=dict(status='SKIP',reason='pending settlement')
@@ -95,8 +107,8 @@ class Paper:
                         order=dict(status='SKIP',reason=reason)
                     else:
                         reserve(w,cost)
-                        c.update(status='open',entry=str(ask),qty=qty,cost=str(cost),entered=now,
-                                 samples=cfg['target_samples'],rate=cfg['fee_coefficient'])
+                        c.update(position(qty,cost,cfg['fee_coefficient'],cfg['target_samples']))
+                        c.update(entry=str(ask),entered=now,market=common['market'])
                 if order['status']=='SKIP': c.update(status='skipped',reason=order['reason'])
             self._save(w,c)
 
@@ -117,7 +129,8 @@ class Paper:
             c=self.get(a,s)
             if c and c['status']=='open':
                 w=self.wallet()
-                self._exit(w,c,now,D(int(winner==c['side'])),'settled')
+                event=fill(c,now,D(int(winner==c['side'])),c.get('remaining',c['qty']),'settled')
+                release(w,now,event['cost'],D(event['net']))
                 self._save(w,c)
 
     def reconcile(self,settings):
@@ -148,5 +161,5 @@ class Paper:
               SELECT body FROM calls WHERE status IN ('open','waiting') OR rowid IN
               (SELECT rowid FROM calls ORDER BY rowid DESC LIMIT 20) ORDER BY rowid DESC""")]
             return dict(now=now,wallet=w,account=acc,quotes=dict(self.quotes),pulses=dict(self.pulses),
-                        calls=calls,assets=ASSETS,error=self.error,paused=cfg['paused'],
+                        calls=calls,assets=ASSETS,error=self.error,paused=cfg['paused'],halted=self.halted(),
                         daily=cfg['daily_risk_pct'],maxOpen=cfg['max_open_pct'],mode=cfg['mode'])

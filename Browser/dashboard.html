@@ -9,7 +9,7 @@
   <div class="row connection"><span id="feed">Connecting</span><span id="clock">—</span></div>
 </div></header>
 <main>
-<div class="row headline"><h1>Paper desk</h1><div class="count">Round ends in <strong id="timer">--:--</strong></div></div>
+<div class="row headline"><h1>Paper desk</h1><button id="halt" disabled>Pause entries</button><div class="count">Round ends in <strong id="timer">--:--</strong></div></div>
 <div id="notice" role="status" hidden></div>
 <section class="balances">
 <div><label>Available cash</label><strong id="cash">—</strong><span id="equity"></span></div>
@@ -24,8 +24,8 @@
 </section>
 <section class="panel">
 <div class="row strip"><h2>Activity</h2><div id="tabs"><button aria-pressed="true">Recent</button><button>Open</button><button>Skipped</button></div></div>
-<div class="overflow"><table><thead><tr><th>Round · UTC</th><th>Call</th><th>Confidence</th><th>Contracts</th><th>Entry</th><th>Exit</th><th>Status</th><th>Net P&amp;L</th></tr></thead><tbody id="activity"></tbody></table></div>
+<div class="overflow"><table><thead><tr><th>Round · UTC</th><th>Call</th><th>Confidence</th><th>Left / bought</th><th>Entry</th><th>Last exit</th><th>Status</th><th>Net P&amp;L</th></tr></thead><tbody id="activity"></tbody></table></div>
 </section>
-<footer class="row"><span>GBOTai v2.3.0 · Local simulation</span><span id="mode">No orders sent</span></footer>
+<footer class="row"><span>GBOTai v2.4.0 · Local simulation</span><span id="mode">No orders sent</span></footer>
 </main>
 <script src="/dashboard.js"></script></html>

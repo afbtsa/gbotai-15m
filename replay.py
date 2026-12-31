@@ -1,16 +1,14 @@
 """15m single-entry event study. Research only, no order routing."""
-import csv,sys
+import csv,sys,json
 from portfolio import chronological
 from collections import defaultdict
 from pathlib import Path
-from decimal import Decimal as D,ROUND_UP
+from decimal import Decimal as D
 from capture import ASSETS,resolve,result,event_name
 from sizer import plan,settings,number
 
-TARGET=D('.93')
+from execution import TARGET,fee,position,target,fill
 STOPS=(0,5,10,15,20,25,30)
-def fee(q,p,cfg):
-    return (q*p*(1-p)*number(cfg['fee_coefficient'])).quantize(D('.01'),rounding=ROUND_UP)
 
 def entry_block(cfg,bid,ask,q,cost):
     if not 0<=bid<ask<1 or (ask-bid)*100>number(cfg.get('max_spread_cents',100)):
@@ -63,22 +61,24 @@ def simulate(cfg,call,quotes,stops=STOPS):
     for cents in stops:
         floor=a-D(cents)/100
         armed=False
-        prev_target=False
-        reason='settled'
-        px=D(int(win==side))
-        when=start+900
+        c=position(q,cost,cfg['fee_coefficient'],cfg.get('target_samples',2))
         for tick,bid,depth,_,_ in ticks[1:]:
-            if armed and depth>=q and bid>0:
-                reason,px,when='stop',bid,tick
-                break
-            if (prev_target or cfg.get('target_samples',2)==1) and bid>=TARGET and depth>=q:
-                reason,px,when='target',TARGET,tick
-                break
-            prev_target=bid>=TARGET and depth>=q
-            if cents and bid<=floor and bid>0: armed=True
-        pnl=q*px-cost-fee(q,px,cfg)
+            if armed:
+                if depth>=c['remaining'] and bid>0:
+                    fill(c,tick,bid,c['remaining'],'stop')
+                    break
+                continue
+            if bid>=TARGET or 'hit' in c:
+                target(c,tick,bid,depth,tick)
+                if not c['remaining']: break
+            if cents and 0<bid<=floor: armed=True
+        if c['remaining']:
+            fill(c,start+900,D(int(win==side)),c['remaining'],'settled')
         rows.append(dict(start=start,asset=call['asset'],side=side,stop_cents=cents,
-                         entry_time=t,entry=a,cost=cost,contracts=q,exit_time=when,exit_price=px,reason=reason,net=pnl))
+                         entry_time=t,entry=a,cost=cost,contracts=q,exit_time=c['closed'],
+                         exit_price=D(c['exit']),reason=c['status'],net=D(c['net']),
+                         target_qty=sum(f['qty'] for f in c['fills'] if f['reason']=='target'),
+                         fill_count=len(c['fills']),fills=c['fills']))
     return rows
 
 def read(path):
@@ -90,7 +90,9 @@ def save(path,rows):
     with open(path,'w',newline='') as f:
         w=csv.DictWriter(f,fieldnames=rows[0].keys())
         w.writeheader()
-        w.writerows(rows)
+        for row in rows:
+            if 'fills' in row: row=dict(row,fills=json.dumps(row['fills'],default=str))
+            w.writerow(row)
 def run():
     cfg=settings()
     if not Path('calls.csv').exists():

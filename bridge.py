@@ -60,6 +60,18 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def do_POST(self):
         try:
+            if self.path=='/halt':
+                host=f'127.0.0.1:{self.server.server_port}'
+                if (self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host
+                    or self.headers.get('X-Desk')!='paper' or self.headers.get('Content-Type')!='application/json'):
+                    return self.respond('Local dashboard required',403)
+                self.connection.settimeout(3)
+                size=int(self.headers.get('Content-Length',0))
+                if not 0<size<=64: return self.respond('Invalid control',400)
+                value=json.loads(self.rfile.read(size)).get('halted')
+                if type(value) is not bool: return self.respond('Invalid control',400)
+                self.server.paper.halt(value)
+                return self.respond('Paused' if value else 'Pause cleared',200)
             if self.path not in ('/lock','/pulse') or not secrets.compare_digest(self.headers.get('X-Pair',''),PAIR):
                 return self.respond('Pairing required',403)
             n=int(self.headers.get('Content-Length','0'))

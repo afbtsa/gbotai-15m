@@ -8,8 +8,9 @@ def score(cfg,data,cap,stop,simulate,phase,variant):
     params=dict(cfg,paper_max_entry=str(cap/100))
     trades,blocked=chronological(params,data,(stop,),simulate)
     total=peak=drawdown=D(0)
-    for trade in sorted(trades,key=lambda t:t['exit_time']):
-        total+=trade['net']
+    events=[f for row in trades for f in row['fills']]
+    for event in sorted(events,key=lambda f:f['time']):
+        total+=D(event['net'])
         peak=max(peak,total)
         drawdown=max(drawdown,peak-total)
     reasons=Counter(x['reason'] for x in blocked)

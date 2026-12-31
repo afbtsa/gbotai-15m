@@ -51,7 +51,7 @@ class PaperTests(unittest.TestCase):
         self.assertEqual(self.engine.get('SOL',900)['status'],'open')
         self.engine.quote(tick('SOL',909,'.05','.06'),908,self.cfg,909)
         self.assertEqual(self.engine.get('SOL',900)['status'],'target')
-        self.assertEqual(D(self.engine.wallet()['realized']),D('.85'))
+        self.assertEqual(D(self.engine.wallet()['realized']),D('.84'))
         self.assertEqual(D(self.engine.wallet()['risk']),0)
     def test_settle_and_daily(self):
         self.cfg['mode']='fixed'

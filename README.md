@@ -12,7 +12,7 @@ For an older installation, stop recording first. Copy your settings.json and dat
 
 ## Dashboard and shared paper account
 
-Option **1** opens [the local dashboard](http://127.0.0.1:18493/) on the VPS. The six book feeds and paired chart heartbeats are independent. An active quote feed alone cannot produce an entry. The dashboard is read-only and available to local applications on this machine. Keep it on loopback.
+Option **1** opens [the local dashboard](http://127.0.0.1:18493/) on the VPS. The six book feeds and paired chart heartbeats are independent. An active quote feed alone cannot produce an entry. The dashboard controls paper entries and is available to local applications on this machine. Keep it on loopback.
 
 A new account starts with the configured paper cash, $100 by default. Cash, positions and realized results persist in the ignored paper.sqlite file. An entry reserves the full cost including the estimated fee. New positions share available cash, a 2% open risk cap and a 3% daily risk budget by default. The daily budget subtracts realized losses and open risk. Profits do not restore it during the same UTC day. The active simulation uses the 93¢ target and otherwise waits for settlement. Position sizing uses no leverage.
 
@@ -43,3 +43,11 @@ In Start.bat choose **9** after recording calls and books. This reads local CSVs
 - The later rounds compare that choice against the current cap with stops off. Delayed scenarios require entry quotes at least three seconds after receipt instead of one and two qualifying target bids. Every scenario starts with fresh paper cash. The target is always 93 cents.
 - Review comparison.csv for net after modeled fees, realized peak-to-trough drawdown, counts and exclusions. unpaired.csv lists calls excluded before splitting. Without usable training trades only the baseline runs. Tiny samples, missing books and repeatedly checking the same holdout can mislead. Settlement is modeled at round end. The paper dashboard blocks new entries while a prior settlement is pending, so its fills can differ.
 - Optional settings.json fields max_spread_cents (default 100) and min_target_profit_cents (default 0) apply to paper entries and replay. The latter measures per-contract profit if the target fills after both fee reserves. Zero or negative upside always blocks entry. This is not a forecast.
+
+## 2.4.0 · Paper execution
+
+**Pause entries** on the local dashboard blocks new paper buys and cancels waiting entries. It persists across restarts. It leaves recording, 93¢ exits and settlement running. Confirm **Resume entries** to clear it. The separate paused setting still applies. Calls recorded during an emergency pause remain available for historical analysis. A dashboard disconnect alone does not stop the recorder.
+
+The recorder checks the matching 15-minute market and side before sizing from available simulated cash. An entry buys up to displayed size once. Unfilled demand is discarded. A pending 93¢ sale covers the purchased quantity. The dashboard shows remaining versus original contracts and the latest exit. The local paper ledger stores individual exits and fees. After a feed error the recorder retries market verification after two seconds. Missed fills are never invented.
+
+Replay and streaming use the same partial target model. Each qualifying bid contributes up to visible size. At a steady price, only increases over previously consumed visible depth count again. A price change or loss of the target resets that estimate. There is no queue data. Each fill rounds its estimated fee up separately. Cash is released as each fill occurs. Any balance left at expiry settles separately. In trades.csv, exit_price and reason describe the last fill, fills records the full sequence, and net includes all exits. Research stops still require depth for the entire remaining size. Keep a backup before updating and do not open a partially filled 2.4 ledger with older code.
