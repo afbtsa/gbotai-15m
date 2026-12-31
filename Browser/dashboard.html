@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GBOTai · Paper desk</title>
+<link rel="stylesheet" href="/dashboard.css">
+<header><div class="row top">
+  <div class="brand"><svg viewBox="0 0 36 36" width="33" height="33" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#a4edc3"/><path d="M9 15v12m6-19v17m6-14v18m6-22v13" stroke="#102c22" stroke-width="1.5"/><path d="M9 18v6m6-12v8m6-4v9m6-15v6" stroke="#102c22" stroke-width="4"/></svg>GBOTai <span class="paper">PAPER ONLY</span></div>
+  <div class="row connection"><span id="feed">Connecting</span><span id="clock">—</span></div>
+</div></header>
+<main>
+<div class="row headline"><h1>Paper desk</h1><div class="count">Round ends in <strong id="timer">--:--</strong></div></div>
+<div id="notice" role="status" hidden></div>
+<section class="balances">
+<div><label>Available cash</label><strong id="cash">—</strong><span id="equity"></span></div>
+<div><label>Realized P&amp;L</label><strong id="pnl">—</strong><span>Since first launch</span></div>
+<div><label>Open risk</label><strong id="risk">—</strong><span id="riskcap"></span></div>
+<div><label>Daily risk left</label><strong id="budget">—</strong><span id="daily"></span></div>
+</section>
+<section class="panel">
+<div class="row strip"><h2>Markets <small>15m</small></h2><span id="watched"></span></div>
+<div class="overflow"><table><thead><tr><th>Asset</th><th>Watcher</th><th>Up ask</th><th>Down ask</th><th>Locked call</th><th>Entry</th><th>Exit bid</th><th>Quote age</th></tr></thead><tbody id="markets"></tbody></table></div>
+<div class="sub">Polymarket US · Prices per contract · 93¢ target · No automatic stop</div>
+</section>
+<section class="panel">
+<div class="row strip"><h2>Activity</h2><div id="tabs"><button aria-pressed="true">Recent</button><button>Open</button><button>Skipped</button></div></div>
+<div class="overflow"><table><thead><tr><th>Round · UTC</th><th>Call</th><th>Confidence</th><th>Contracts</th><th>Entry</th><th>Exit</th><th>Status</th><th>Net P&amp;L</th></tr></thead><tbody id="activity"></tbody></table></div>
+</section>
+<footer class="row"><span>GBOTai v2.2.0 · Local simulation</span><span id="mode">No orders sent</span></footer>
+</main>
+<script src="/dashboard.js"></script></html>

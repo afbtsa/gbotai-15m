@@ -27,7 +27,12 @@ def launch():
         if process.returncode not in (0,2):
             print('Updater interrupted. Check the installation before restarting.')
             return 1
-        return subprocess.call([sys.executable,'menu.py'])
+        # The console delivers Ctrl+C to the whole process group. Keep the lock
+        # while the menu handles an interrupted recording.
+        child=subprocess.Popen([sys.executable,'menu.py'])
+        while True:
+            try: return child.wait()
+            except KeyboardInterrupt: continue
 
 if __name__=='__main__':
     try: sys.exit(launch())

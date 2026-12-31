@@ -9,6 +9,9 @@ async function run(action){
     if(pair)await chrome.storage.session.set({pair})
     if(!(await chrome.storage.session.get('pair')).pair)throw Error('Enter the pairing code')
   }
+  const key='watch-'+tab.id
+  if(action==='select') await chrome.storage.session.set({[key]:true})
+  else await chrome.storage.session.remove(key)
   await chrome.scripting.executeScript({target:{tabId:tab.id},files:action==='select'?['parser.js','select.js']:['stop.js']})
   window.close()
 }

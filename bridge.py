@@ -1,5 +1,6 @@
 """Receive new 15m locks from the local browser. No account or order endpoints."""
-import csv,json,secrets,threading,time
+import csv,json,secrets,threading,time,webbrowser
+from paper import Paper
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from capture import ASSETS,record,stop,event_name,append
@@ -36,19 +37,56 @@ def accept(s,now,cfg,path='calls.csv'):
     return 'Saved for replay' if cfg['mode']!='recommended' else 'Saved without units, sizing blocked'
 
 class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.headers.get('Host')!=f'127.0.0.1:{self.server.server_port}':
+            return self.respond('Local access only',403)
+        if self.path=='/state':
+            try:
+                payload=json.dumps(self.server.paper.state(settings(),round(time.time(),3))).encode()
+            except Exception: return self.respond('Check settings and ledger',503)
+            kind='application/json'
+        elif self.path in ('/','/dashboard.css','/dashboard.js'):
+            filename=self.path[1:] or 'dashboard.html'
+            kind={'html':'text/html','css':'text/css','js':'text/javascript'}[filename.split('.')[-1]]
+            payload=(Path(__file__).parent/'Browser'/filename).read_bytes()
+        else: return self.respond('Missing',404)
+        self.send_response(200)
+        self.send_header('Content-Type',kind+'; charset=utf-8')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'")
+        self.send_header('Content-Length',str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
     def log_message(self,*args): pass
     def do_POST(self):
         try:
-            if self.path!='/lock' or not secrets.compare_digest(self.headers.get('X-Pair',''),PAIR):
+            if self.path not in ('/lock','/pulse') or not secrets.compare_digest(self.headers.get('X-Pair',''),PAIR):
                 return self.respond('Pairing required',403)
             n=int(self.headers.get('Content-Length','0'))
             if not 1<=n<=1024 or self.headers.get('Content-Type')!='application/json': return self.respond('Invalid input',400)
             self.connection.settimeout(3)
             s=json.loads(self.rfile.read(n))
-            status=accept(s,time.time(),settings())
+            now=time.time()
+            desk=getattr(self.server,'paper',None)
+            if self.path=='/pulse':
+                if not desk or s.get('asset') not in ASSETS: return self.respond('Unknown asset',400)
+                with desk.guard: desk.pulses[s['asset']]=now
+                return self.respond('Connected',200)
+            cfg=settings()
+            status=accept(s,now,cfg)
+            if desk and (status.startswith('Saved') or status=='Duplicate'):
+                if status!='Duplicate':
+                    desk.submit(s,now,cfg)
+                elif not desk.get(s['asset'],s['start']):
+                    # A previous crash may have left only the original CSV row.
+                    with mutex,open('calls.csv',encoding='utf-8-sig') as f:
+                        original=next(r for r in csv.DictReader(f) if r['asset']==s['asset'] and int(r['start'])==s['start'])
+                    if (original['side']==s['side'] and int(original['lock_seconds'])==s['lock']
+                        and int(original['confidence'])==s['confidence']):
+                        desk.submit(s,float(original['received']),cfg)
         except Exception as e:
             print('Input blocked',type(e).__name__,flush=True)
-            return self.respond('Check data or settings',400)
+            return self.respond('Check data or settings',503)
         self.respond(status,200)
     def respond(self,status,code):
         out=json.dumps(dict(status=status)).encode()
@@ -60,8 +98,14 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__=='__main__':
     with ThreadingHTTPServer(('127.0.0.1',18493),Handler) as http:
+        desk=http.paper=Paper('paper.sqlite',settings())
+        threading.Thread(target=desk.reconcile,args=(settings,),daemon=True).start()
+        print('Dashboard  http://127.0.0.1:18493/',flush=True)
+        def on_quote(row,sent):
+            desk.quote(row,sent,settings())
         print('PAPER ONLY. Pair your chart extension using this local code:',PAIR,flush=True)
         for asset in ASSETS:
-            threading.Thread(target=record,args=(asset,False),daemon=True).start()
+            threading.Thread(target=record,args=(asset,False,on_quote),daemon=True).start()
+        threading.Thread(target=webbrowser.open,args=('http://127.0.0.1:18493/',),daemon=True).start()
         try: http.serve_forever()
         except KeyboardInterrupt: stop.set()

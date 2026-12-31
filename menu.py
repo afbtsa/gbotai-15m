@@ -12,12 +12,13 @@ def menu():
              '5':['-m','unittest','-q'],'7':['updater.py','--manual']}
     while True:
         print("""
-1  Record locks and quotes         5  Run tests
+1  Dashboard and recorder         5  Run tests
 2  Record all six books only       6  Read setup guide
 3  Replay stops and 93c target     7  Check for updates now
 4  Edit local settings             8  Quit
 """)
-        choice=input('Select 1-8 > ').strip()
+        try: choice=input('Select 1-8 > ').strip()
+        except (KeyboardInterrupt,EOFError): return
         if choice=='8': return
         if choice in ('4','6'):
             os.startfile('settings.json' if choice=='4' else 'README.txt')

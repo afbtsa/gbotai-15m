@@ -1,0 +1,89 @@
+'use strict'
+const el=id=>document.getElementById(id)
+const text=(id,value)=>{el(id).textContent=value}
+const money=n=>Number(n).toLocaleString('en-US',{style:'currency',currency:'USD'})
+const cents=p=>p==null?'—':Number((100*p).toFixed(2))+'¢'
+const tone=n=>n>0?'pos':n<0?'neg':''
+const two=n=>String(n).padStart(2,'0')
+const symbol={BTC:'₿',ETH:'♦',SOL:'≡',XRP:'X',ZEC:'Z',BNB:'◇'}
+const time=t=>new Date(t*1000).toISOString().slice(11,19)
+let state, filter='Recent'
+function cell(tr,value,cls=''){
+ const td=tr.insertCell()
+ const col=td.cellIndex
+ if(col>=2)td.dataset.name=tr.closest("table").tHead.rows[0].cells[col].textContent
+ td.textContent=value
+ td.className=value==='—'?'muted':cls
+ return td
+}
+function render(){
+ const {wallet:w,account:acc,calls,assets,now,quotes,pulses}=state
+ const start=Math.floor(now/900)*900
+ const left=900-Math.floor(now-start)
+ text('timer',two(Math.floor(left/60))+':'+two(left%60))
+ text('clock',time(now)+' UTC')
+ text('cash',money(acc.available_usd))
+ text('equity','Starting cash '+money(w.seed))
+ text('pnl',money(w.realized));el('pnl').className=tone(+w.realized)
+ text('risk',money(w.risk))
+ text('riskcap','Limit '+money(w.opening*state.maxOpen/100))
+ text('budget',money(Math.max(0,w.opening*state.daily/100-w.loss-w.risk)))
+ text('daily','Resets at 00:00 UTC')
+ text('mode','Sizing · '+state.mode+'   /   No orders sent')
+ let watched=0,fresh=0
+ el('markets').replaceChildren()
+ for(const a of assets){
+   const q=quotes[a],age=q?Math.max(0,now-q.time):Infinity
+   const live=age<8&&q.start===start, ok=now-(pulses[a]||0)<15
+   if(live)fresh++
+   if(ok)watched++
+   const c=calls.find(x=>x.asset===a&&x.start===start)
+   const tr=el('markets').insertRow()
+   const td=cell(tr,a)
+   const icon=document.createElement('span');icon.className='coin '+a;icon.textContent=symbol[a];td.prepend(icon)
+   cell(tr,ok?'Watching':pulses[a]?'Silent':'Not paired',ok?'dot pos':'dot muted')
+   cell(tr,live?cents(q.ask):'—')
+   cell(tr,live&&q.bid!=null?cents(1-q.bid):'—')
+   cell(tr,c?c.side+'  '+c.confidence+'%':'—',c?.side==='UP'?'pos':'neg')
+   cell(tr,cents(c?.entry))
+   cell(tr,c&&live&&c.status==='open'?cents(c.side==='UP'?q.bid:q.ask!=null?1-q.ask:null):'—')
+   cell(tr,q?Math.floor(age)+'s':'—',live?'muted':'warn')
+ }
+ text('feed',fresh+'/6 feeds current')
+ el('feed').className='dot '+(fresh===6?'pos':'warn')
+ text('watched',watched+' of 6 charts connected')
+ const msg=state.error||(state.paused?'New entries paused':!watched?'No chart heartbeat. Pair the extension on a signed-in 15-minute chart.':fresh<6?'Some quotes are delayed or unavailable. Check the recorder.':'')
+ el('notice').hidden=!msg;text('notice',msg)
+ const body=el('activity')
+ body.replaceChildren()
+ for(const c of calls){
+   if(filter==='Open'&&c.status!=='open'||filter==='Skipped'&&c.status!=='skipped')continue
+   const tr=body.insertRow()
+   cell(tr,new Date(c.start*1000).toISOString().slice(5,16).replace('T','  '),'muted')
+   cell(tr,c.asset+' '+c.side,c.side==='UP'?'pos':'neg')
+   cell(tr,c.confidence+'%');cell(tr,c.qty||'—');cell(tr,cents(c.entry));cell(tr,cents(c.exit))
+   const status=c.reason||({waiting:'Awaiting quote',target:'Target hit',settled:'Settled',open:c.start+900<=now?'Settling':'Open'})[c.status]||c.status
+   cell(tr,status,c.reason?'warn':c.status==='target'?'pos':'')
+   cell(tr,c.net==null?'—':money(c.net),tone(+c.net))
+ }
+ if(!body.rows.length)cell(body.insertRow(),'No matching calls yet','empty').colSpan=8
+}
+for(const b of document.querySelectorAll('button'))b.onclick=()=>{
+ filter=b.textContent
+ for(const other of document.querySelectorAll('button'))other.setAttribute('aria-pressed',String(b===other))
+ if(state)render()
+}
+async function poll(){
+ try{
+   const r=await fetch('/state',{cache:'no-store',signal:AbortSignal.timeout(3500)})
+   if(!r.ok)throw Error()
+   state=await r.json();render()
+ }catch{
+   state=null
+   text('feed','Disconnected');el('feed').className='dot neg'
+   text('notice','Recorder unavailable. Values are frozen. Reconnecting…')
+   el('notice').hidden=false;text('timer','--:--')
+   el('markets').replaceChildren()
+ }finally{setTimeout(poll,1000)}
+}
+poll()

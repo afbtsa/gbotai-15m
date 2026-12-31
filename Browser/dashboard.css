@@ -1,0 +1,73 @@
+:root{color-scheme:dark;--bg:#0b1014;--panel:#121a20;--line:#243037;--sub:#99aab4;--green:#8ce5b7;--red:#ff938b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#f0f5f6;font:14px Inter,Segoe UI,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,.top{max-width:1200px;width:93%;margin:auto}
+.row,.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--line)}
+.top{height:72px}
+.brand{font-size:23px;font-weight:710;letter-spacing:-.9px}
+.paper,small{color:var(--green);padding:5px 8px;border-radius:5px;letter-spacing:1px;font-size:10px;background:#1a352e}
+.connection,.count,.strip span,.sub,footer,.balances span{font-size:13px;color:var(--sub)}
+#clock{border-left:1px solid var(--line);padding-left:16px;min-width:108px}
+.headline{margin:27px 0 20px}
+h1,h2{margin:0;letter-spacing:-1px;font-size:31px;font-weight:630}
+h2{letter-spacing:-.4px;font-size:18px}
+small{font-size:12px;margin-left:6px;letter-spacing:0;color:#beccd4;background:#26323b}
+.count strong{margin-left:8px;font:600 20px 'Liberation Mono',Consolas,monospace;color:var(--green)}
+#notice{background:#332c1d;color:#f9cd88;padding:12px 18px;border-radius:10px;margin:0 0 15px;line-height:1.5}
+.balances{display:grid;grid-template-columns:repeat(4,1fr);border-radius:14px;overflow:hidden;border:1px solid var(--line);background:linear-gradient(110deg,#172a29 0%,#121b21 37%)}
+.balances div{padding:21px 24px;border-right:1px solid var(--line)}
+.balances div:last-child{border:0}
+label{font-size:13px;color:#bfd0d7}
+.balances strong{display:block;margin:8px 0 5px;font-size:29px;letter-spacing:-1px;font-weight:600}
+.panel{margin-top:20px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.strip{padding:17px 22px;min-height:60px}
+.overflow{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+td,th{padding:13px 16px;text-align:right;border-top:1px solid #202c33}
+th{background:#10171d;color:var(--sub);font-size:12px;font-weight:500;padding-block:11px}
+td:first-child,th:first-child{text-align:left;padding-left:22px}
+td:nth-child(2),th:nth-child(2){text-align:left}
+td:last-child,th:last-child{padding-right:22px}
+tbody tr:hover{background:#1a252d}
+.coin{display:inline-grid;place-items:center;width:27px;height:27px;border-radius:50%;color:#0e1718;font:700 17px Arial;margin-right:10px;vertical-align:middle}
+.BTC{background:#faba63}.ETH{background:#a9baff}.XRP{background:#d5ecf4}.ZEC{background:#f8cf80}.SOL{background:#a7e3cf}.BNB{background:#f5da5b}
+.pos{color:var(--green)}.neg{color:var(--red)}.muted{color:var(--sub)}.warn{color:#f7c580}
+.dot:before{content:'';display:inline-block;background:currentColor;width:7px;height:7px;border-radius:50%;margin-right:8px;vertical-align:2px}
+.sub{font-size:12px;border-top:1px solid var(--line);padding:14px 22px}
+#tabs{display:flex;gap:4px}
+button{color:var(--sub);border:0;background:transparent;padding:6px 12px;font:500 13px Inter,Segoe UI,system-ui,sans-serif;cursor:pointer;border-radius:6px}
+button:hover{color:white}
+button[aria-pressed=true]{color:var(--green);background:#1d3732}
+footer{margin:20px 0 30px;font-size:12px}
+#activity .empty{padding:28px;text-align:center;color:var(--sub)}
+@media(max-width:830px){
+.balances{grid-template-columns:1fr 1fr}
+.balances div{padding:15px;border-bottom:1px solid var(--line)}
+.balances strong{font-size:24px}
+.balances span,.connection,.count,.strip span,footer{font-size:11px}
+.headline{margin:20px 0 14px}h1{font-size:24px}h2{font-size:16px}
+.top{height:59px}.brand{font-size:18px;gap:7px}.brand svg{width:27px}
+#clock{display:none}
+.strip{padding:11px 12px}.count strong{font-size:16px;margin-left:3px}
+.sub{padding:12px;line-height:1.6}button{font-size:12px;padding:6px 9px}
+table{font-size:13px}td,th{padding:12px}
+td:first-child,th:first-child{position:sticky;left:0;background:#121a20;z-index:1;padding-left:12px}
+footer{flex-wrap:wrap}.panel{margin-top:14px}
+}
+@media(max-width:680px){
+ .panel table,.panel tbody{display:block;white-space:normal}
+ .panel thead{display:none}
+ .panel tbody tr{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px 5px;padding:13px;border-top:1px solid var(--line);align-items:center}
+ .panel tbody td{padding:0;border:0;position:static;text-align:left;min-width:0;background:none;font-size:13px}
+ #markets td:first-child,.panel tbody td:nth-child(2){grid-column:span 2}
+ #markets td:nth-child(2){text-align:right}
+ #markets td:nth-child(5){grid-column:span 2;text-align:right}
+ #markets td:nth-child(7){grid-column:span 2}
+ #markets td:nth-child(8){text-align:right}
+ .panel td[data-name]::before{content:attr(data-name);display:block;color:var(--sub);font-size:10px;margin-bottom:3px}
+ #activity td:first-child,#activity td:nth-child(7){grid-column:span 2}
+ #activity td:nth-child(2),#activity td:nth-child(8){text-align:right}
+ #activity td:nth-child(8){grid-column:span 2}
+ #activity .empty{grid-column:span 4}
+}

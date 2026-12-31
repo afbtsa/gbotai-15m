@@ -49,7 +49,7 @@ def append(path,fields,row):
         w=csv.writer(f)
         if not f.tell(): w.writerow(fields)
         w.writerow(row)
-def record(asset,once):
+def record(asset,once,on_quote=None):
     cached=None
     last=0
     while not stop.is_set():
@@ -59,8 +59,10 @@ def record(asset,once):
                 slug=resolve(asset,start)
                 cached=start
                 print('Verified',slug,flush=True)
+            sent=round(time.time(),3)
             row=snapshot(asset,start,slug)
             append(asset+'.csv',FIELDS,row)
+            if on_quote: on_quote(row,sent)
             if once or time.time()-last>=60:
                 print(datetime.now(timezone.utc).strftime('%H:%M:%S UTC'),asset,'UP bid',row[3],'ask',row[5],flush=True)
                 last=time.time()

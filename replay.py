@@ -1,5 +1,6 @@
 """15m single-entry event study. Research only, no order routing."""
 import csv,sys
+from portfolio import chronological
 from collections import defaultdict
 from pathlib import Path
 from decimal import Decimal as D,ROUND_UP
@@ -11,7 +12,7 @@ STOPS=(0,5,10,15,20,25,30)
 def fee(q,p,cfg):
     return (q*p*(1-p)*number(cfg['fee_coefficient'])).quantize(D('.01'),rounding=ROUND_UP)
 
-def simulate(cfg,call,quotes):
+def simulate(cfg,call,quotes,stops=STOPS):
     start=int(call['start'])
     market=event_name(call['asset'],start)
     side=call['side']
@@ -19,6 +20,10 @@ def simulate(cfg,call,quotes):
     win=call['winner']
     if side not in ('UP','DOWN') or win not in ('UP','DOWN'): raise ValueError('side or official settlement missing')
     if not start<=issued<start+900: raise ValueError('signal outside round')
+    locked=issued
+    if call.get('lock_seconds') not in (None,''):
+        locked=start+number(call['lock_seconds'])
+        if locked>issued+1: raise ValueError('future lock')
     cap=number(call['max_price'])
     if not 0<cap<1: raise ValueError('invalid price cap')
     ticks=[]
@@ -37,7 +42,7 @@ def simulate(cfg,call,quotes):
     if a>=TARGET: raise ValueError('entry at or above target')
     account={k:call[k] for k in ('available_usd','start_equity_usd','loss_today_usd','open_risk_usd')}
     account['timestamp']=t
-    alert=dict(id=market,action='BUY',market=market,outcome=side,max_price=cap,units=call['units'],timestamp=issued,close_time=start+900)
+    alert=dict(id=market,action='BUY',market=market,outcome=side,max_price=cap,units=call['units'],timestamp=locked,close_time=start+900)
     book=dict(market=market,outcome=side,ask=a,ask_size=m,open=True,timestamp=t,close_time=start+900)
     order=plan(cfg,account,alert,book,t)
     if order['status']!='PAPER': raise ValueError(order['reason'])
@@ -45,7 +50,7 @@ def simulate(cfg,call,quotes):
     cost=D(order['total_reserved'])
     if q*TARGET-fee(q,TARGET,cfg)<=cost: raise ValueError('no net upside at target')
     rows=[]
-    for cents in STOPS:
+    for cents in stops:
         floor=a-D(cents)/100
         armed=False
         prev_target=False
@@ -63,7 +68,7 @@ def simulate(cfg,call,quotes):
             if cents and bid<=floor and bid>0: armed=True
         pnl=q*px-cost-fee(q,px,cfg)
         rows.append(dict(start=start,asset=call['asset'],side=side,stop_cents=cents,
-                         entry_time=t,entry=a,contracts=q,exit_time=when,exit_price=px,reason=reason,net=pnl))
+                         entry_time=t,entry=a,cost=cost,contracts=q,exit_time=when,exit_price=px,reason=reason,net=pnl))
     return rows
 
 def read(path):
@@ -92,7 +97,7 @@ def run():
             for row in read(a+'.csv'):
                 key=a,int(row['start'])
                 if key in wanted: by_key[key].append(row)
-    results=[];skipped=[];seen=set()
+    prepared=[];skipped=[];seen=set()
     for call in calls:
         a,s=call['asset'],int(call['start'])
         try:
@@ -101,18 +106,22 @@ def run():
             if not by_key[a,s]: raise ValueError('no quotes')
             if not call['winner'] and '--resolve' in sys.argv:
                 call['winner']=result(resolve(a,s))
-            results.extend(simulate(cfg,call,by_key[a,s]))
+            first=next((number(row['received']) for row in by_key[a,s]
+                        if number(row['received'])>=number(call['received'])+1),None)
+            if first is None: raise ValueError('no entry quote')
+            prepared.append((first,call,by_key[a,s]))
         except Exception as e:
-            skipped.append(dict(asset=a,start=s,reason=str(e)))
+            skipped.append(dict(asset=a,start=s,stop_cents='all',reason=str(e)))
+    results,blocked=chronological(cfg,prepared,STOPS,simulate)
     save('trades.csv',results)
-    save('skipped.csv',skipped)
-    print('Calls',len(calls),'excluded',len(skipped),'paired',len(results)//len(STOPS))
+    save('skipped.csv',skipped+blocked)
+    print('Calls',len(calls),'excluded before sizing',len(skipped),'| starting cash',cfg['paper_cash_usd'])
     if not results:
         print('No usable rounds. See skipped.csv.')
         return
     for stop in STOPS:
         rows=[r for r in results if r['stop_cents']==stop]
-        print('Stop',str(stop)+'c' if stop else 'off','| net USD',sum(r['net'] for r in rows),
+        print('Stop',str(stop)+'c' if stop else 'off','| trades',len(rows),'| skipped',len(calls)-len(rows),'| net USD',sum(r['net'] for r in rows),
               '| TP',sum(r['reason']=='target' for r in rows),'| SL',sum(r['reason']=='stop' for r in rows))
-    print('Independent entries. Inspect skipped.csv for selection bias. No live settings changed.')
+    print('One shared account per stop. Missing outcomes or quote gaps can bias results. Inspect skipped.csv.')
 if __name__=='__main__': run()
