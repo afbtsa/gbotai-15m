@@ -29,6 +29,20 @@ def paper_cap(cfg):
     # Largest valid price below one dollar at the supported decimal precision.
     return D('0.99999999') if cfg.get('paper_settlement_only') is True else number(cfg['paper_max_entry'])
 
+def guard_budget(cfg,account):
+    cash=number(account['available_usd'])
+    exposure=number(account['open_risk_usd'])
+    opening=number(account['start_equity_usd'])
+    per,cap,daily,margin=[number(cfg[k])/100 for k in
+        ('percent_per_unit','max_open_pct','daily_risk_pct','min_edge_points')]
+    if cfg['mode']!='percent' or not 0<per<=cap<=1 or not 0<daily<=1 or margin>1:
+        raise ValueError('invalid paper limits')
+    # Cash already excludes all reserved costs, including simulated fees.
+    limits={'position size':cash*per,'combined exposure':(cash+exposure)*cap-exposure,
+            'daily loss':cash-opening*(1-daily)}
+    reason=min(limits,key=limits.get)
+    return max(D(0),limits[reason]).quantize(CENT,rounding=ROUND_DOWN),reason
+
 def plan(cfg, account, alert, book, now, *, cash_only=False):
     def skip(reason):
         return dict(status='SKIP', reason=reason, contracts=0)
@@ -63,7 +77,11 @@ def plan(cfg, account, alert, book, now, *, cash_only=False):
         raise ValueError('invalid rate')
     unit = {'percent':cash*pct,'recommended':cash*pct,'fixed':number(cfg['dollars_per_unit'])}[cfg['mode']]
     budget = min(cash, unit*units)
-    if not cash_only:
+    guarded=cash_only and cfg.get('guarded_hold') is True
+    if guarded:
+        budget,reason=guard_budget(cfg,account)
+        if budget<=0: return skip(reason+' limit')
+    elif not cash_only:
         budget = min(budget, number(cfg['max_order_usd']), start*max_open-exposure, start*daily-loss-exposure)
     budget = budget.quantize(CENT,rounding=ROUND_DOWN)
     if budget <= 0:
@@ -83,6 +101,10 @@ def plan(cfg, account, alert, book, now, *, cash_only=False):
     if not low:
         return skip('one contract exceeds budget')
     fee = reserve(low)
+    if guarded:
+        confidence=number(alert.get('confidence'))
+        if confidence>100 or (confidence-number(cfg['min_edge_points']))*low<=100*(low*p+fee):
+            return skip('insufficient edge after fees')
     return dict(status='PAPER', market=alert['market'], outcome=alert['outcome'],
                 contracts=low, limit=str(p), fee_reserve=str(fee),
                 total_reserved=str(low*p+fee), budget=str(budget))

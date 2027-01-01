@@ -38,13 +38,13 @@ function render(){
  text('equity','Starting cash '+money(w.seed))
  text('pnl',money(w.realized));el('pnl').className=tone(+w.realized)
  text('risk',money(w.risk))
- const hold=state.settlementOnly
- text('policy',hold?'Paper · Hold to settlement · Entry cap and risk limits off · No take profit':'Polymarket US · 93¢ target · No automatic stop')
- text('riskcap',hold?'No exposure cap':'Limit '+money(w.opening*state.maxOpen/100))
+ const hold=state.settlementOnly, guard=state.guard
+ text('policy',guard?'Paper · Hold to settlement · Confidence must exceed break-even by more than '+guard.points+' points · Daily net loss limit '+state.daily+'% of opening equity at 00:00 UTC · No stop or target':hold?'Paper · Hold to settlement · Entry cap and risk limits off · No take profit':'Polymarket US · 93¢ target · No automatic stop')
+ text('riskcap',guard?'Limit '+state.maxOpen+'% · '+money((+acc.available_usd + +w.risk)*state.maxOpen/100):hold?'No exposure cap':'Limit '+money(w.opening*state.maxOpen/100))
  const showSize=hold&&state.mode==='percent'
  text('budgetLabel',showSize?'Next entry budget':'Daily risk left')
- text('budget',showSize?money(Math.floor(acc.available_usd*state.percent+1e-8)/100):hold?'Off':money(Math.max(0,w.opening*state.daily/100-w.loss-w.risk)))
- text('daily',showSize?state.percent+'% of free cash incl. fees':hold?'Available cash only':'Resets at 00:00 UTC')
+ text('budget',guard?money(guard.budget):showSize?money(Math.floor(acc.available_usd*state.percent+1e-8)/100):hold?'Off':money(Math.max(0,w.opening*state.daily/100-w.loss-w.risk)))
+ text('daily',guard?state.percent+'% of free cash · Limited by '+guard.limited:showSize?state.percent+'% of free cash incl. fees':hold?'Available cash only':'Resets at 00:00 UTC')
  text('mode','Sizing · '+state.mode+'   /   No orders sent')
  text('halt',state.halted?'Resume entries':'Pause entries')
  el('halt').disabled=busy
@@ -74,7 +74,7 @@ function render(){
  el('feed').className='dot '+(fresh===6?'pos':'warn')
  text('watched',watched+' of 6 charts connected')
  const settling=calls.filter(c=>c.status==='open'&&c.start+900<=now)
- const msg=[state.halted?'Emergency pause active. Open positions still exit.':'',state.error,
+ const msg=[guard&&+guard.budget<=0?'No entry budget remaining under the '+guard.limited+' limit.':'',state.halted?'Emergency pause active. Open positions still exit.':'',state.error,
   state.paused?'New entries paused.':'',
   missing.length?'No recent chart signal from '+missing.join(', ')+'. Check pairing and tabs.':'',
   delayed.length?'Delayed quotes for '+delayed.join(', ')+'.':'',

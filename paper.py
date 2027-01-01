@@ -5,7 +5,7 @@ from portfolio import ledger,account,reserve,release
 from replay import entry_block
 from execution import position,target,fill
 from capture import market_slug
-from sizer import plan,number,paper_cap
+from sizer import plan,number,paper_cap,guard_budget
 from capture import resolve,result,ASSETS,stop
 
 class Paper:
@@ -88,7 +88,7 @@ class Paper:
                 if sent<c['received']+1: return
                 acc=account(w,now)
                 common=dict(market=market_slug(a,akey),outcome=c['side'],close_time=akey+900)
-                signal=dict(common,action='BUY',id=common['market'],timestamp=akey+c['lock'],
+                signal=dict(common,action='BUY',confidence=c['confidence'],id=common['market'],timestamp=akey+c['lock'],
                             max_price=paper_cap(cfg) if hold else min(D(c['cap']),paper_cap(cfg)),units=1)
                 book=dict(common,open=True,ask=ask,ask_size=m,timestamp=sent)
                 if self.halted():
@@ -111,6 +111,9 @@ class Paper:
                         reserve(w,cost)
                         c.update(position(qty,cost,cfg['fee_coefficient'],cfg['target_samples']))
                         if hold: c['target']=None
+                        if hold and cfg.get('guarded_hold') is True:
+                            c['guarded']=True
+                            c['budget']=order['budget']
                         c.update(entry=str(ask),entered=now,market=common['market'])
                 if order['status']=='SKIP': c.update(status='skipped',reason=order['reason'])
             self._save(w,c)
@@ -163,7 +166,11 @@ class Paper:
             calls=[json.loads(r[0]) for r in self.db.execute("""
               SELECT body FROM calls WHERE status IN ('open','waiting') OR rowid IN
               (SELECT rowid FROM calls ORDER BY rowid DESC LIMIT 20) ORDER BY rowid DESC""")]
-            return dict(now=now,wallet=w,account=acc,quotes=dict(self.quotes),pulses=dict(self.pulses),
+            guard=None
+            if cfg.get('paper_settlement_only') is True and cfg.get('guarded_hold') is True:
+                budget,limited=guard_budget(cfg,acc)
+                guard=dict(budget=str(budget),limited=limited,points=cfg['min_edge_points'])
+            return dict(guard=guard,now=now,wallet=w,account=acc,quotes=dict(self.quotes),pulses=dict(self.pulses),
                         calls=calls,assets=ASSETS,error=self.error,paused=cfg['paused'],halted=self.halted(),
                         settlementOnly=cfg.get('paper_settlement_only') is True,percent=cfg['percent_per_unit'],
                         daily=cfg['daily_risk_pct'],maxOpen=cfg['max_open_pct'],mode=cfg['mode'])

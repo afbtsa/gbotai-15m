@@ -164,3 +164,39 @@ class PaperTests(unittest.TestCase):
                     self.assertEqual(state['pulses']['BTC'],902)
                     self.assertNotIn(PAIR,json.dumps(state))
             finally: server.shutdown()
+
+class GuardTests(unittest.TestCase):
+    def setUp(self):
+        self.cfg=json.loads(Path('settings.example.json').read_text())
+        self.cfg.update(guarded_hold=True,paper_settlement_only=True,percent_per_unit='2',
+                        daily_risk_pct='5',max_open_pct='6',paper_cash_usd='100')
+        self.engine=Paper(':memory:',self.cfg)
+        self.addCleanup(self.engine.db.close)
+    def enter(self,a,price='.48',confidence=84):
+        self.engine.submit(dict(signal(a),confidence=confidence),901,self.cfg)
+        self.engine.quote(tick(a,903,str(D(price)-D('.01')),price),902,self.cfg,903)
+        return self.engine.get(a,900)
+    def test_margin_and_fee(self):
+        self.assertEqual(self.enter('BTC','.78')['reason'],'insufficient edge after fees')
+        self.assertEqual(self.enter('ETH','.77')['status'],'open')
+        self.cfg['fee_coefficient']='0'
+        self.assertEqual(self.enter('SOL','.79')['status'],'skipped')
+    def test_daily(self):
+        for a in ASSETS:self.enter(a)
+        self.assertLessEqual(D(self.engine.wallet()['risk']),5)
+        self.assertGreater(D(self.engine.wallet()['risk']),4)
+        self.assertIsNone(self.engine.get('BTC',900)['target'])
+        self.assertEqual(self.engine.state(self.cfg,904)['guard']['limited'],'daily loss')
+    def test_combined(self):
+        self.cfg['daily_risk_pct']='25'
+        for a in ASSETS:self.enter(a)
+        self.assertLessEqual(D(self.engine.wallet()['risk']),6)
+        self.assertGreater(D(self.engine.wallet()['risk']),5)
+    def test_net_loss(self):
+        from sizer import guard_budget
+        acc=dict(available_usd='95',open_risk_usd='1',start_equity_usd='100')
+        self.assertEqual(guard_budget(self.cfg,acc)[0],0)
+        acc.update(available_usd='95.459')
+        self.assertEqual(guard_budget(self.cfg,acc)[0],D('.45'))
+        acc.update(available_usd='140',open_risk_usd='0')
+        self.assertEqual(guard_budget(self.cfg,acc)[0],D('2.80'))

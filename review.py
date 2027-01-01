@@ -72,6 +72,37 @@ def stats(label,values):
         dd=max(dd,peak-total)
     print(f'{label:<24} {len(values):3} {sum(v>0 for v in values):4} {total:+9.2f} {dd:9.2f}')
 
+def replay_limits(rows,seed):
+    # Conditional on previously recorded fills, never increase historical quantity.
+    from portfolio import ledger,account,reserve,release
+    from sizer import plan
+    cfg=dict(paused=False,mode='percent',percent_per_unit='2',daily_risk_pct='5',
+             max_open_pct='6',min_edge_points='5',guarded_hold=True,max_units='1',dollars_per_unit='1',
+             max_age_seconds=10,max_quote_age_seconds=3,min_time_left_seconds=20)
+    w=ledger(seed)
+    active={}
+    values=[]
+    for t,entry,i in sorted((c[k],flag,i) for i,c in enumerate(rows)
+                            for flag,k in enumerate(('closed','entered'))):
+        c=rows[i]
+        if entry:
+            snap=account(w,t)
+            common=dict(market=c['market'],outcome=c['side'],close_time=c['start']+900)
+            call=dict(common,action='BUY',id=c['market'],timestamp=c['start']+c['lock'],
+                      confidence=c['confidence'],max_price='.99999999')
+            book=dict(common,open=True,timestamp=t,ask=c['entry'],ask_size=c['qty'])
+            order=plan(dict(cfg,fee_coefficient=c['rate']),snap,call,book,t,cash_only=True)
+            if order['status']=='PAPER':
+                cost=D(order['total_reserved'])
+                reserve(w,cost)
+                active[i]=cost,order['contracts']
+        elif i in active:
+            cost,qty=active.pop(i)
+            pnl=D(c['exit'])*qty-cost
+            release(w,t,cost,pnl)
+            values.append(pnl)
+    return values
+
 def review(root=ROOT):
     with sqlite3.connect((root/'paper.sqlite').as_uri()+'?mode=ro',uri=True) as db:
         db.execute('PRAGMA query_only=ON')
@@ -90,6 +121,10 @@ def review(root=ROOT):
     print('\nHold to settlement only   /  '+str(len(set(c['start'] for c in rows)))+' distinct rounds')
     print('Scenario                   N Wins   Net USD    Max DD')
     stats('Recorded fills',(D(c['net']) for c in rows))
+    old=[c for c in rows if not c.get('guarded')]
+    stats('Before limits',(D(c['net']) for c in old))
+    stats('New rules replay $100',replay_limits(old,'100'))
+    stats('Actual guarded trades',(D(c['net']) for c in rows if c.get('guarded')))
     for margin in (0,3,5):
         stats(f'Model edge > {margin} cents',(D(c['net']) for c in rows if edge(c)>D(margin)/100))
     for a in ASSETS:
@@ -102,7 +137,7 @@ def review(root=ROOT):
         print('Excluded',len(rows)-len(matched))
         stats('Matched hold',(v for v,_ in matched))
         stats(f'Stop {distance} cents',(v[1] for v in sorted((v for _,v in matched),key=lambda v:v[0])))
-    print('\nFixed original sizes, modeled fees, realized drawdown. No compounding replay.')
+    print('\nOnly the new rules replay resizes trades. It caps size at prior fills. Modeled fees and realized drawdown.')
     print('Confidence is unverified. Same-round trades may move together.')
     print('Exploratory results only. Nothing changed.')
 

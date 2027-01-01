@@ -19,3 +19,9 @@ class ReviewTests(unittest.TestCase):
         ticks=[(t,t+1,D('.8'),10,D('.81'),10) for t in range(1751,1799,3)]
         self.assertEqual(stop_event(self.c,ticks,10),(1810,D('1.88')))
         self.assertIsNone(stop_event(self.c,ticks[6:],10))
+
+    def test_guard_replay(self):
+        from review import replay_limits
+        c=dict(self.c,lock=849,market='example',exit='1',confidence=81)
+        self.assertEqual(replay_limits([c],'100'),[])
+        self.assertEqual(replay_limits([dict(c,confidence=90)],'100'),[D('.37')])

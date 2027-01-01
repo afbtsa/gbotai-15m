@@ -33,6 +33,9 @@ const context={
 vm.runInNewContext(fs.readFileSync('Browser/dashboard.js','utf8'),context)
 setImmediate(async()=>{
  assert.equal(node('budget').textContent,'$8.75')
+ vm.runInNewContext("state.guard={budget:'.45',points:'5',limited:'daily loss'};render()",context)
+ assert.equal(node('budget').textContent,'$0.45')
+ assert.match(node('policy').textContent,/more than 5 points/)
  assert.match(node('notice').textContent,/BTC/)
  vm.runInNewContext("review([{asset:'SOL',target:null,qty:10,initial_cost:'8.12',confidence:81,status:'open'}])",context)
  assert.match(node('entryReview').textContent,/81.20%/)
